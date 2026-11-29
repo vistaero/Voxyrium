@@ -67,20 +67,25 @@ public abstract class MixinDefaultChunkRenderer extends ShaderChunkRenderer {
 //? endif
         if (VoxyClient.disableSodiumChunkRender()) {
 //? if MC_26_3
-            super.begin(renderPass, parameters, terrainSampler, stage);
+            super.begin(renderPass, stage);
 //? else
             super.begin(renderPass, parameters, terrainSampler);
 //? endif
             this.doRender(matrices, renderPass, camera, parameters);
+//? if MC_26_3
+            super.end();
+//? else
             super.end(renderPass);
+//? endif
             ci.cancel();
         }
     }
 
-    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/caffeinemc/mods/sodium/client/render/chunk/ShaderChunkRenderer;end(Lnet/caffeinemc/mods/sodium/client/render/chunk/terrain/TerrainRenderPass;)V", shift = At.Shift.BEFORE))
 //? if MC_26_3
+    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/caffeinemc/mods/sodium/client/render/chunk/ShaderChunkRenderer;end()V", shift = At.Shift.BEFORE))
     private void voxy$injectRender(ChunkRenderMatrices matrices, ChunkRenderListIterable renderLists, TerrainRenderPass renderPass, CameraTransform camera, FogParameters parameters, boolean indexedRenderingEnabled, RenderPass pass, GpuSampler terrainSampler, GpuBufferSlice uniformData, GpuBuffer sectionTimeInfo, OitStage stage, CallbackInfo ci) {
 //? else
+    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/caffeinemc/mods/sodium/client/render/chunk/ShaderChunkRenderer;end(Lnet/caffeinemc/mods/sodium/client/render/chunk/terrain/TerrainRenderPass;)V", shift = At.Shift.BEFORE))
     private void voxy$injectRender(ChunkRenderMatrices matrices, ChunkRenderListIterable renderLists, TerrainRenderPass renderPass, CameraTransform camera, FogParameters parameters, boolean indexedRenderingEnabled, GpuSampler terrainSampler, GpuBufferSlice uniformData, GpuBuffer sectionTimeInfo, CallbackInfo ci) {
         // Match the native renderer's ordering: Sodium's solid and cutout terrain must populate
         // the depth target before Voxy draws. Rendering at the head of SOLID made coincident LoD

@@ -1,4 +1,4 @@
-"""Record the newest mutually compatible Fabric Iris/Sodium pair for Minecraft 1.21.x.
+"""Record the newest mutually compatible Fabric Iris/Sodium pairs for Minecraft.
 
 Usage: python scripts/Find-Latest-Iris-Sodium.py [--output PATH]
 Modrinth's game-version tags and both JAR manifests decide compatibility; this
@@ -13,7 +13,15 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSIONS = ["1.21", *[f"1.21.{patch}" for patch in range(1, 12)]]
+VERSIONS = [
+    "1.20", *[f"1.20.{patch}" for patch in range(1, 7)],
+    "1.21", *[f"1.21.{patch}" for patch in range(1, 12)],
+    "26.1", "26.1.1", "26.1.2", "26.2", "26.3",
+]
+
+
+class PairNotFoundError(Exception):
+    pass
 
 
 def load_matrix():
@@ -69,7 +77,7 @@ def find_pair(matrix, updater, game_version):
                        (updater.manifest_breaks(sodium_manifest, "iris"), iris_id, iris))):
                 continue
             return iris, sodium
-    raise RuntimeError(f"No compatible Iris/Sodium pair found for {game_version}")
+    raise PairNotFoundError(f"No compatible Iris/Sodium pair found for {game_version}")
 
 
 def main():
@@ -83,7 +91,12 @@ def main():
              "Metadata and both mod manifests checked; Voxy compilation and in-game compatibility are NOT implied.", ""]
     pairs = []
     for game_version in VERSIONS:
-        iris, sodium = find_pair(matrix, updater, game_version)
+        try:
+            iris, sodium = find_pair(matrix, updater, game_version)
+        except (PairNotFoundError, matrix.ModrinthCandidatesNotFound):
+            lines.append(f"{game_version} | No compatible Iris/Sodium pair found")
+            pairs.append((game_version, "Not found", "Not found"))
+            continue
         lines.append(f"{game_version} | Iris {iris['version_number']} [{iris['version_id']}] | Sodium {sodium['version_number']} [{sodium['version_id']}]")
         pairs.append((game_version, iris["version_number"], sodium["version_number"]))
 
@@ -96,7 +109,7 @@ def main():
     for pair in pairs:
         print(" | ".join(f"{value:<{width}}" for value, width in zip(pair, widths)), flush=True)
     args.output.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"\nFound {len(VERSIONS)} compatible pairs.")
+    print(f"\nFound {sum(iris != 'Not found' for _, iris, _ in pairs)} compatible pairs out of {len(VERSIONS)} versions.")
     print(f"Saved: {args.output}")
 
 

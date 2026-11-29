@@ -8,3 +8,4 @@
 /.codegraph/
 /compatibility-builds
 /scripts/__pycache__
+/bin

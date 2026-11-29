@@ -482,6 +482,10 @@ def matches_constraint(project_id, version_number, constraint):
     return False
 
 
+class ModrinthCandidatesNotFound(RuntimeError):
+    pass
+
+
 def modrinth_candidates(project_id, minecraft_version, loader="fabric", constraint="*", required_id=None, number_pattern=None, version_type=None):
     headers = {"User-Agent": USER_AGENT}
     if required_id:
@@ -495,7 +499,7 @@ def modrinth_candidates(project_id, minecraft_version, loader="fabric", constrai
     listed = [item for item in versions if item.get("status") == "listed" and item.get("files") and (not required_id or item.get("id") == required_id) and (not number_pattern or re.search(number_pattern, item.get("version_number", ""))) and (not version_type or item.get("version_type") == version_type) and matches_constraint(project_id, item.get("version_number", ""), constraint)]
     if not listed:
         channel = f" in the {version_type} channel" if version_type else ""
-        fail(f"Modrinth project {project_id} has no listed {loader} version for Minecraft {minecraft_version}{channel} matching constraint {constraint!r}.")
+        raise ModrinthCandidatesNotFound(f"Modrinth project {project_id} has no listed {loader} version for Minecraft {minecraft_version}{channel} matching constraint {constraint!r}.")
     # Compatibility is the primary criterion. Unless an override fixes the
     # release channel, use the newest compatible publication regardless of
     # whether it is release, beta, or alpha.
@@ -508,7 +512,7 @@ def modrinth_candidates(project_id, minecraft_version, loader="fabric", constrai
             continue
         result.append({"project_id": project_id, "version_id": selected["id"], "version_number": selected["version_number"], "version_type": selected["version_type"], "file_name": selected_file["filename"], "url": selected_file["url"], "sha512": selected_file.get("hashes", {}).get("sha512"), "dependencies": selected.get("dependencies", [])})
     if not result:
-        fail(f"Modrinth project {project_id} has no distributable version for Minecraft {minecraft_version} matching constraint {constraint!r}.")
+        raise ModrinthCandidatesNotFound(f"Modrinth project {project_id} has no distributable version for Minecraft {minecraft_version} matching constraint {constraint!r}.")
     return result
 
 

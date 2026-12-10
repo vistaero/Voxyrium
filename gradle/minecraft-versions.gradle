@@ -1,13 +1,13 @@
 // Both releases compile the same source tree. Only API differences are conditional.
 def targets = [
-        '26.2': [loader_version: '0.19.3', fabric_api_version: '0.152.2+26.2',
-                 sodium_version_modrinth: 'mc26.2-0.9.2-alpha.4-fabric', sodium_extra_allows: '0.9.1',
-                 modmenu_version: '20.0.0', lithium_version: 'mc26.2-0.25.1-fabric',
-                 iris_version: '1.11.2+26.2-fabric', lwjgl: '3.4.1'],
-        '26.3': [loader_version: '0.19.5', fabric_api_version: '0.160.5+26.3',
-                 'exact.sodium_version_modrinth': 'mc26.3-0.9.3-fabric',
-                 modmenu_version: '21.0.0-beta.1', lithium_version: 'mc26.3-0.26.2-fabric',
-                 'compileOnly.iris_version': '1.11.7+26.3-fabric', lwjgl: '3.4.3']
+        '26.2': [loader_version: '0.20.1', fabric_api_version: '0.161.1+26.2',
+                 sodium_version_modrinth: 'mc26.2-0.9.4-fabric', sodium_extra_allows: '0.9.6',
+                 modmenu_version: '20.0.5', lithium_version: 'mc26.2-0.25.3-fabric',
+                 iris_version: '1.11.4+26.2-fabric', lwjgl: '3.4.1'],
+        '26.3': [loader_version: '0.20.1', fabric_api_version: '0.169.0+26.3',
+                 'exact.sodium_version_modrinth': 'mc26.3-0.9.4-fabric',
+                 modmenu_version: '21.0.3', lithium_version: 'mc26.3-0.26.6-fabric',
+                 'compileOnly.iris_version': '1.12.3+26.3-fabric', lwjgl: '3.4.3']
 ]
 def minecraftTarget = project.minecraft_version.toString()
 def selected = targets[minecraftTarget]

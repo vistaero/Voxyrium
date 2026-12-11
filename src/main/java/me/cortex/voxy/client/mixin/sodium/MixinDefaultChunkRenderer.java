@@ -69,14 +69,10 @@ public abstract class MixinDefaultChunkRenderer extends ShaderChunkRenderer {
 //? if MC_26_3
             super.begin(renderPass, stage);
 //? else
-            super.begin(renderPass, parameters, terrainSampler);
+            super.begin(renderPass);
 //? endif
             this.doRender(matrices, renderPass, camera, parameters);
-//? if MC_26_3
             super.end();
-//? else
-            super.end(renderPass);
-//? endif
             ci.cancel();
         }
     }

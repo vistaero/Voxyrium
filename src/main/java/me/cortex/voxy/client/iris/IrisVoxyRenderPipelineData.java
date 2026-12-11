@@ -1,6 +1,7 @@
 package me.cortex.voxy.client.iris;
 
 import com.google.common.collect.ImmutableSet;
+
 import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectFunction;
@@ -20,9 +21,11 @@ import net.irisshaders.iris.gl.state.ValueUpdateNotifier;
 import net.irisshaders.iris.gl.texture.InternalTextureFormat;
 import net.irisshaders.iris.gl.texture.TextureType;
 import net.irisshaders.iris.gl.uniform.*;
+import net.irisshaders.iris.layer.GbufferPrograms;
 import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 import net.irisshaders.iris.targets.RenderTarget;
 import net.irisshaders.iris.targets.RenderTargets;
+import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.irisshaders.iris.uniforms.CommonUniforms;
 import net.irisshaders.iris.uniforms.custom.CustomUniforms;
 import net.irisshaders.iris.uniforms.custom.cached.*;
@@ -40,6 +43,19 @@ import static org.lwjgl.opengl.ARBDirectStateAccess.glBindTextureUnit;
 import static org.lwjgl.opengl.ARBUniformBufferObject.glBindBufferBase;
 import static org.lwjgl.opengl.GL33C.glBindSampler;
 import static org.lwjgl.opengl.GL43C.GL_SHADER_STORAGE_BUFFER;
+
+//? if MC_26_3
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+
+import net.irisshaders.iris.backend.IrisImage;
+import net.irisshaders.iris.targets.WorldRenderTargets;
+import net.irisshaders.iris.layer.GbufferPrograms;
+import net.irisshaders.iris.uniforms.CapturedRenderingState;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.renderpearl.backend.opengl.GlBuffer;
+//? else
+import com.mojang.blaze3d.textures.GpuTextureView;
+//? endif
 
 public class IrisVoxyRenderPipelineData {
     public IrisVoxyRenderPipeline thePipeline;
@@ -305,6 +321,70 @@ public class IrisVoxyRenderPipelineData {
     private record UniformWritingHolder(String name, UniformType type, Long2ObjectFunction<LongConsumer> writingFactory) {
 
     }
+
+    //? if MC_26_3
+    private static List<UniformWritingHolder> createUniformSet(CustomUniforms cu, IrisShaderPatch patch) {
+        Set<String> wanted = new HashSet<>(List.of(patch.getUniformList()));
+        List<UniformWritingHolder> uniforms = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        FunctionReturn cachedReturn = new FunctionReturn();
+
+        for (var uniform : cu.frameUniforms()) {
+            if (!wanted.contains(uniform.getName())) {
+                continue;
+            }
+
+            if (!seen.add(uniform.getName())) {
+                throw new IllegalArgumentException(
+                    "Already added uniform: " + uniform.getName()
+                );
+            }
+
+            uniforms.add(new UniformWritingHolder(
+                uniform.getName(),
+                Type.convert(uniform.getType()),
+                offset -> createWriter(offset, cachedReturn, uniform)
+            ));
+        }
+
+        addDrawFallback(uniforms, seen, wanted, "entityId", UniformType.INT,
+            ptr -> MemoryUtil.memPutInt(ptr,
+            CapturedRenderingState.INSTANCE.getCurrentRenderedEntity()));
+
+        addDrawFallback(uniforms, seen, wanted, "renderStage", UniformType.INT,
+            ptr -> MemoryUtil.memPutInt(ptr,
+            GbufferPrograms.getCurrentPhase().ordinal()));
+
+        addDrawFallback(uniforms, seen, wanted, "gtextureId", UniformType.INT,
+            ptr -> MemoryUtil.memPutInt(ptr, 0));
+
+        addDrawFallback(uniforms, seen, wanted, "iris_currentAlphaTest", UniformType.FLOAT,
+            ptr -> MemoryUtil.memPutFloat(ptr,
+            CapturedRenderingState.INSTANCE.getCurrentAlphaTest()));
+
+        addDrawFallback(uniforms, seen, wanted, "alphaTestRef", UniformType.FLOAT,
+            ptr -> MemoryUtil.memPutFloat(ptr,
+            CapturedRenderingState.INSTANCE.getCurrentAlphaTest()));
+
+        if (uniforms.size() != patch.getUniformList().length) {
+            Set<String> missing = new HashSet<>(wanted);
+            missing.removeAll(seen);
+            Logger.error("Missing uniforms: " + missing);
+        }
+
+        return uniforms;
+    }
+
+    private static void addDrawFallback(List<UniformWritingHolder> uniforms, Set<String> seen, Set<String> wanted, String name, UniformType type, LongConsumer writer) {
+        if (wanted.contains(name) && seen.add(name)) {
+            uniforms.add(new UniformWritingHolder(
+                name,
+                type,
+                offset -> ptr -> writer.accept(ptr + offset)
+            ));
+        }
+    }
+    //? else
     private static List<UniformWritingHolder> createUniformSet(CustomUniforms cu, IrisShaderPatch patch) {
         //This is a fking awful hack... but it works thinks
 
@@ -433,6 +513,7 @@ public class IrisVoxyRenderPipelineData {
         //In _theory_ this should work?
         return uniforms;
     }
+    //? endif
 
     private record TextureWSampler(String name, IntSupplier texture, IntSupplier sampler) { }
     public record ImageSet(String layout, IntConsumer bindingFunction) {
@@ -470,6 +551,30 @@ public class IrisVoxyRenderPipelineData {
                 return null;
             }
 
+            //? if MC_26_3
+            @Override
+            public boolean addTextureSampler(SamplerHolder.TextureBinding binding, boolean defaultSampler, String... names) {
+                if (defaultSampler) {
+                    Logger.error("Unsupported default sampler");
+                    return false;
+                }
+
+                if (!this.hasSampler(names)) {
+                    return false;
+                }
+
+                var name = this.name(names);
+                boolean comparison = samplerDataSet.get(name).endsWith("Shadow");
+
+                samplerSet.add(new TextureWSampler(
+                    name,
+                    () -> IrisGlInterop.textureId(binding),
+                    () -> IrisGlInterop.samplerId(binding, comparison)
+                ));
+
+                return true;
+            }
+            //? else
             @Override
             public boolean addDefaultSampler(TextureType type, IntSupplier texture, ValueUpdateNotifier notifier, Supplier<GlSampler> sampler, String... names) {
                 Logger.error("Unsupported default sampler");
@@ -490,6 +595,7 @@ public class IrisVoxyRenderPipelineData {
                 }:()->-1));
                 return true;
             }
+            //? endif
 
             @Override
             public void addExternalSampler(int texture, String... names) {
@@ -511,13 +617,23 @@ public class IrisVoxyRenderPipelineData {
                 return false;
             }
 
+            //? if MC_26_3
             @Override
-            public void addTextureImage(IntSupplier intSupplier, InternalTextureFormat internalTextureFormat, String s) {
+            public void addTextureImage(Supplier<GpuTextureView> texture, InternalTextureFormat format, String name) {}
 
-            }
+            @Override
+            public void addImage(Supplier<IrisImage> image, InternalTextureFormat format, String name) {}
+            //? else
+            @Override
+            public void addTextureImage(IntSupplier texture, InternalTextureFormat format, String name) {}
+            //? endif
         };
 
+        //? if MC_26_3
+        ipipe.addGbufferOrShadowSamplers(samplerBuilder, imageBuilder, ipipe::getFlippedAfterPrepare, false, true, true, false, WorldRenderTargets.Phase.OPAQUE);
+        //? else
         ipipe.addGbufferOrShadowSamplers(samplerBuilder, imageBuilder, ipipe::getFlippedAfterPrepare, false, true, true, false);
+        //? endif
 
         //samplerSet contains our samplers
         if (samplerSet.size() != samplerNameSet.size()) {
@@ -575,7 +691,19 @@ public class IrisVoxyRenderPipelineData {
         //ssboStore.getBufferIndex()
         IntConsumer bindingFunction = base->{
             for (var binding : bindings) {
-                glBindBufferBase(GL_SHADER_STORAGE_BUFFER, base+binding.bindingOffset, ssboStore.getBufferIndex(binding.irisIndex));
+                //? if MC_26_3
+                glBindBufferBase(
+                    GL_SHADER_STORAGE_BUFFER,
+                    base + binding.bindingOffset,
+                    ((GlBuffer) ssboStore.getBuffer(binding.irisIndex).buffer()).handle()
+                );
+                //? else
+                glBindBufferBase(
+                    GL_SHADER_STORAGE_BUFFER,
+                    base + binding.bindingOffset,
+                    ssboStore.getBufferIndex(binding.irisIndex)
+                );
+                //? endif
             }
         };
         return new SSBOSet(builder.toString(), bindingFunction);

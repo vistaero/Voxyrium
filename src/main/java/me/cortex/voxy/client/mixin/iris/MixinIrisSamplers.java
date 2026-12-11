@@ -14,12 +14,25 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.function.Supplier;
 
+//? if MC_26_3
+import net.irisshaders.iris.targets.RenderTargetMipmapState;
+//? endif
+
 @Mixin(value = IrisSamplers.class, remap = false)
 public class MixinIrisSamplers {
+    //? if MC_26_3
+    @Inject(method = "addRenderTargetSamplers(Lnet/irisshaders/iris/gl/sampler/SamplerHolder;Ljava/util/function/Supplier;Lnet/irisshaders/iris/targets/RenderTargets;ZLnet/irisshaders/iris/pipeline/WorldRenderingPipeline;Lnet/irisshaders/iris/targets/RenderTargetMipmapState;)V", at = @At("TAIL"))
+    private static void voxy$injectSamplers(SamplerHolder samplers, Supplier<ImmutableSet<Integer>> flipped, RenderTargets renderTargets, boolean isFullscreenPass, WorldRenderingPipeline pipeline, RenderTargetMipmapState mipmaps, CallbackInfo ci) {
+        if (pipeline instanceof IrisRenderingPipeline ipipe) {
+            VoxySamplers.addSamplers(ipipe, samplers);
+        }
+    }
+    //? else
     @Inject(method = "addRenderTargetSamplers", at = @At("TAIL"))
     private static void voxy$injectSamplers(SamplerHolder samplers, Supplier<ImmutableSet<Integer>> flipped, RenderTargets renderTargets, boolean isFullscreenPass, WorldRenderingPipeline pipeline, CallbackInfo ci) {
         if (pipeline instanceof IrisRenderingPipeline ipipe) {
             VoxySamplers.addSamplers(ipipe, samplers);
         }
     }
+    //? endif
 }

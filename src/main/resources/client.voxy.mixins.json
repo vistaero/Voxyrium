@@ -8,7 +8,9 @@
   "client": [
     "flashback.MixinFlashbackMeta",
     "flashback.MixinFlashbackRecorder",
+    //? if MC_26_2
     "iris.CustomUniformsAccessor",
+    //? endif
     "iris.IrisRenderingPipelineAccessor",
     "iris.MixinIris",
     "iris.MixinIrisRenderingPipeline",

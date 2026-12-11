@@ -3,7 +3,6 @@ package me.cortex.voxy.client.iris;
 import me.cortex.voxy.client.config.VoxyConfig;
 import me.cortex.voxy.client.core.IVoxyRenderSystemHolder;
 import me.cortex.voxy.client.core.RenderProperties;
-import me.cortex.voxy.client.core.VoxyRenderSystem;
 import net.irisshaders.iris.gl.uniform.UniformHolder;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
@@ -18,32 +17,29 @@ public class VoxyUniforms {
 
     public static Matrix4f getViewProjection() {
         var vrs = IVoxyRenderSystemHolder.getNullable();
-        if (vrs == null) {
+        var view = vrs == null ? null : vrs.getViewport();
+        if (view == null || view.MVP == null) {
             return new Matrix4f();
         }
-        var view = vrs.getViewport();
         return conditionallyReverseRevZ(view.properties, new Matrix4f(view.MVP));
     }
 
     public static Matrix4f getModelView() {
         var vrs = IVoxyRenderSystemHolder.getNullable();
-        if (vrs == null) {
+        var view = vrs == null ? null : vrs.getViewport();
+        if (view == null || view.modelView == null) {
             return new Matrix4f();
         }
-        return new Matrix4f(vrs.getViewport().modelView);
+        return new Matrix4f(view.modelView);
     }
 
     public static Matrix4f getProjection() {
         var vrs = IVoxyRenderSystemHolder.getNullable();
-        if (vrs == null) {
+        var view = vrs == null ? null : vrs.getViewport();
+        if (view == null || view.projection == null) {
             return new Matrix4f();
         }
-        var view = vrs.getViewport();
-        var mat = view.projection;
-        if (mat == null) {
-            return new Matrix4f();
-        }
-        return conditionallyReverseRevZ(view.properties, new Matrix4f(mat));
+        return conditionallyReverseRevZ(view.properties, new Matrix4f(view.projection));
     }
 
     //In is safe to mutate

@@ -1,5 +1,6 @@
 package me.cortex.voxy.common.voxelization;
 
+import me.cortex.voxy.common.world.other.Mapper;
 
 import java.util.Arrays;
 
@@ -50,8 +51,12 @@ public class VoxelizedSection {
     }
 
     public VoxelizedSection zero() {
+        return fillAir((byte) 0);
+    }
+
+    public VoxelizedSection fillAir(byte light) {
         this.lvl0NonAirCount = 0;
-        Arrays.fill(this.section, 0);
+        Arrays.fill(this.section, Mapper.airWithLight(light));
         return this;
     }
 }

@@ -3,6 +3,8 @@ package me.cortex.voxy.client.core.vk;
 import me.cortex.voxy.client.core.gl.shader.ShaderType;
 
 import java.nio.ByteBuffer;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
 
 import static org.lwjgl.util.shaderc.Shaderc.*;
 
@@ -27,7 +29,14 @@ public final class ShadercCompiler {
                 case COMPUTE -> shaderc_compute_shader;
                 default -> throw new IllegalArgumentException("Unsupported stage for VK: " + type);
             };
-            long result = shaderc_compile_into_spv(compiler, source, kind, name, "main", options);
+            // Expanded shaderpack sources may be larger than LWJGL's whole thread-local stack.
+            long result;
+            var sourceBytes = MemoryUtil.memUTF8(source, false);
+            try (var stack = MemoryStack.stackPush()) {
+                result = shaderc_compile_into_spv(compiler, sourceBytes, kind, stack.UTF8(name), stack.UTF8("main"), options);
+            } finally {
+                MemoryUtil.memFree(sourceBytes);
+            }
             try {
                 if (shaderc_result_get_compilation_status(result) != shaderc_compilation_status_success) {
                     throw new IllegalStateException("SPIR-V compile failed for " + name + ":\n"

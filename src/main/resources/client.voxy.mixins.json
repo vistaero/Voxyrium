@@ -8,7 +8,10 @@
   "client": [
     "flashback.MixinFlashbackMeta",
     "flashback.MixinFlashbackRecorder",
+//? if MC_26_4
+//? else
     "iris.CustomUniformsAccessor",
+//? endif
     "iris.IrisRenderingPipelineAccessor",
     "iris.MixinIris",
     "iris.MixinIrisRenderingPipeline",
@@ -50,6 +53,9 @@
     "vk.AccessorVulkanCommandEncoder",
 //? if MC_26_2
     "vk.MixinSodiumOpaqueVkFrame",
+//? endif
+//? if MC_26_4
+    "vk.MixinVulkanFeatureSets",
 //? endif
     "vk.MixinVulkanDevice"
   ],

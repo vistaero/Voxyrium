@@ -100,6 +100,14 @@ public class VoxyConfigMenu implements ConfigEntryPoint {
                                         },"voxy:enabled", RENDER_RELOAD)
                                         .setPostChangeFlags("voxy:iris_reload")
                                         .setEnabler("voxy:enabled"),
+//? if MC_26_4
+                                new BoolOption("voxy:lod_shadows",
+                                        Component.translatable("voxy.config.general.lod_shadows"),
+                                        () -> CFG.lodShadows, value -> CFG.lodShadows = value)
+                                        .setEnablerInherit(state -> IrisUtil.IRIS_INSTALLED
+                                                && CFG.getRendererBackendMode() == VoxyGraphicsBackend.RendererMode.NATIVE,
+                                                ConfigState.UPDATE_ON_REBUILD),
+//? endif
                                 new EnumOption<>(
                                         "voxy:renderer_backend",
                                         VoxyGraphicsBackend.RendererMode.class,

@@ -12,6 +12,9 @@ import me.cortex.voxy.common.util.UnsafeUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.FluidRenderer;
+//? if MC_26_4
+import net.minecraft.client.model.geom.builders.UVPair;
+//? endif
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.core.BlockPos;
@@ -52,7 +55,11 @@ public class SoftwareModelTextureBakery {
     }
 
     public void setupTexture() {
+//? if MC_26_4
+        var tex = Minecraft.getInstance().getTextureManager().getTexture(Identifier.fromNamespaceAndPath("minecraft", "textures/atlas/blocks.png")).textureView().texture();
+//? else
         var tex = Minecraft.getInstance().getTextureManager().getTexture(Identifier.fromNamespaceAndPath("minecraft", "textures/atlas/blocks.png")).getTexture();
+//? endif
         if (tex.getFormat() != GpuFormat.RGBA8_UNORM) {
             throw new IllegalStateException("Block atlas not rgba8: " + tex.getFormat());
         }
@@ -162,14 +169,40 @@ public class SoftwareModelTextureBakery {
             public int getMinY() {
                 return 0;
             }
+//? if MC_26_4
+        }, BlockPos.ZERO, (layer, fx, fy, fz, quad, tint, brightness, light)->{
+            ReuseVertexConsumer vc;
+            if (layer == ChunkSectionLayer.TRANSLUCENT) {
+                vc = this.translucentVC;
+//? else
         }, BlockPos.ZERO, layer->{
             if (layer == ChunkSectionLayer.TRANSLUCENT) return this.translucentVC;
             if (layer == ChunkSectionLayer.CUTOUT) {
                 this.opaqueVC.setDefaultMeta(this.opaqueVC.getDefaultMeta()|1);//set discard
+//? endif
             } else {
-                this.opaqueVC.setDefaultMeta(this.opaqueVC.getDefaultMeta()&~1);//remove discard
+//? if MC_26_4
+                vc = this.opaqueVC;
+                if (layer == ChunkSectionLayer.CUTOUT) {
+                    vc.setDefaultMeta(vc.getDefaultMeta()|1);//set discard
+                } else {
+                    vc.setDefaultMeta(vc.getDefaultMeta()&~1);//remove discard
+                }
             }
+            //Fluid quads have no material info, so emit the raw vertices (same as the old VertexConsumer path)
+            for (int i = 0; i < 4; i++) {
+                var pos = quad.position(i);
+                long puv = quad.packedUV(i);
+                vc.addVertex(fx + pos.x(), fy + pos.y(), fz + pos.z())
+                  .setUv(UVPair.unpackU(puv), UVPair.unpackV(puv));
+//? else
+                this.opaqueVC.setDefaultMeta(this.opaqueVC.getDefaultMeta()&~1);//remove discard
+//? endif
+            }
+//? if MC_26_4
+//? else
             return this.opaqueVC;
+//? endif
         }, state, state.getFluidState());
         this.translucentVC.setDefaultMeta(0);//Reset default meta
         this.opaqueVC.setDefaultMeta(0);//Reset default meta

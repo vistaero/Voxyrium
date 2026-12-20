@@ -18,7 +18,11 @@ import me.cortex.voxy.commonImpl.importers.WorldImporter;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
+//? if MC_26_4
+import net.minecraft.commands.suggestions.SuggestionContext;
+//? else
 import net.minecraft.commands.SharedSuggestionProvider;
+//? endif
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.storage.LevelResource;
@@ -292,7 +296,11 @@ public class VoxyCommands {
                 if (wn.equals(remaining)) {
                     continue;
                 }
+//? if MC_26_4
+                if (SuggestionContext.matchesSubStr(remaining, wn) || SuggestionContext.matchesSubStr(remaining, '"'+wn)) {
+//? else
                 if (SharedSuggestionProvider.matchesSubStr(remaining, wn) || SharedSuggestionProvider.matchesSubStr(remaining, '"'+wn)) {
+//? endif
                     wn = str+wn + "/";
                     sb.suggest(StringArgumentType.escapeIfRequired(wn));
                 }

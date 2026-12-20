@@ -6,6 +6,9 @@ import me.cortex.voxy.client.core.backend.blaze3d.VoxyBlaze3DProbeRenderer;
 import me.cortex.voxy.client.core.util.IrisUtil;
 import me.cortex.voxy.client.core.vk.MinecraftVkHost;
 import me.cortex.voxy.client.core.vk.MinecraftVkHostAdapter;
+//? if MC_26_4
+import me.cortex.voxy.client.iris.IrisVulkanPipeline;
+//? endif
 import net.caffeinemc.mods.sodium.client.render.chunk.ChunkRenderMatrices;
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform;
 import net.caffeinemc.mods.sodium.client.util.GameRendererStorage;
@@ -18,17 +21,24 @@ public final class VoxyTerrainRendering {
     private static boolean opaqueRendered;
 
     public static void capture(ChunkRenderMatrices matrices, double x, double y, double z) {
+        if (IrisUtil.irisShadowActive()) return;
         VoxyTerrainRendering.matrices = matrices;
         camera = new CameraTransform(x, y, z);
         opaqueRendered = false;
     }
 
     public static boolean needsSeparateTerrainPass() {
+//? if MC_26_4
+        if (VoxyGraphicsBackend.usesNativeVulkanRenderer() && IrisUtil.irisShaderpackActiveSafe()) return false;
+//? endif
         return matrices != null && !IrisUtil.irisShadowActive()
                 && (VoxyGraphicsBackend.usesBlaze3dRenderer() || VoxyGraphicsBackend.usesNativeVulkanRenderer());
     }
 
     public static void renderOpaque() {
+//? if MC_26_4
+        if (VoxyGraphicsBackend.usesNativeVulkanRenderer() && IrisUtil.irisShaderpackActiveSafe()) return;
+//? endif
         if (matrices == null || opaqueRendered || IrisUtil.irisShadowActive()) return;
         opaqueRendered = true;
         var gameRenderer = Minecraft.getInstance().gameRenderer;
@@ -58,6 +68,22 @@ public final class VoxyTerrainRendering {
             opaqueRendered = false;
         }
     }
+
+//? if MC_26_4
+    public static void renderIris(IrisVulkanPipeline iris, boolean translucent) {
+        if (!VoxyGraphicsBackend.usesNativeVulkanRenderer() || IrisUtil.irisShadowActive()
+                || !(MinecraftVkHost.get() instanceof MinecraftVkHostAdapter adapter)) return;
+        var renderer = IVoxyRenderSystemHolder.getNullable();
+        if (renderer == null || renderer.vkCore == null) return;
+        if (translucent) {
+            renderer.vkCore.renderIrisTranslucent(adapter, iris);
+        } else if (matrices != null && !opaqueRendered) {
+            opaqueRendered = true;
+            var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+            renderer.vkCore.renderFrame(target, adapter, matrices, camera.x, camera.y, camera.z, iris);
+        }
+    }
+//? endif
 
     private VoxyTerrainRendering() {}
 }

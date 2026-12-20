@@ -49,7 +49,11 @@ public class IrisVoxyRenderPipeline extends AbstractRenderPipeline {
         int[] binding = new int[oDT.length];
         for (int i = 0; i < oDT.length; i++) {
             binding[i] = GL30.GL_COLOR_ATTACHMENT0+i;
+//? if MC_26_4
+            glNamedFramebufferTexture(this.fb.framebuffer.id, GL30.GL_COLOR_ATTACHMENT0+i, oDT[i].getAsInt(), 0);
+//? else
             glNamedFramebufferTexture(this.fb.framebuffer.id, GL30.GL_COLOR_ATTACHMENT0+i, oDT[i], 0);
+//? endif
         }
         glNamedFramebufferDrawBuffers(this.fb.framebuffer.id, binding);
 
@@ -57,7 +61,11 @@ public class IrisVoxyRenderPipeline extends AbstractRenderPipeline {
         binding = new int[tDT.length];
         for (int i = 0; i < tDT.length; i++) {
             binding[i] = GL30.GL_COLOR_ATTACHMENT0+i;
+//? if MC_26_4
+            glNamedFramebufferTexture(this.fbTranslucent.framebuffer.id, GL30.GL_COLOR_ATTACHMENT0+i, tDT[i].getAsInt(), 0);
+//? else
             glNamedFramebufferTexture(this.fbTranslucent.framebuffer.id, GL30.GL_COLOR_ATTACHMENT0+i, tDT[i], 0);
+//? endif
         }
         glNamedFramebufferDrawBuffers(this.fbTranslucent.framebuffer.id, binding);
 

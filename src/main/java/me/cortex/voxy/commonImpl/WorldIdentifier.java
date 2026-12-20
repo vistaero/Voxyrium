@@ -9,7 +9,15 @@ import me.cortex.voxy.common.world.WorldEngine;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+//? if MC_26_4
+import net.fabricmc.api.EnvType;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.server.level.ServerLevel;
+//? endif
 import net.minecraft.world.level.Level;
+//? if MC_26_4
+import net.minecraft.world.level.biome.BiomeManager;
+//? endif
 import net.minecraft.world.level.dimension.DimensionType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -39,6 +47,20 @@ public class WorldIdentifier {
         this.hashCode = mixStafford13(registryKeyHashCode(key))^mixStafford13(registryKeyHashCode(dimension))^mixStafford13(biomeSeed);
     }
 
+//? if MC_26_4
+    //The hashed biome seed is no longer sent to clients (26.4), so it is only known when the server is local.
+    // This keeps the same value (and storage paths) as before for singleplayer, multiplayer falls back to 0
+    public static long biomeSeedOf(Level level) {
+        if (level instanceof ServerLevel serverLevel) {
+            return BiomeManager.obfuscateSeed(serverLevel.getSeed());
+        }
+        if (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT) {
+            return me.cortex.voxy.client.ClientBiomeSeed.of(level);
+        }
+        return 0;
+    }
+
+//? endif
     @Override
     public int hashCode() {
         return (int) this.hashCode;

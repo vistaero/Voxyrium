@@ -23,6 +23,8 @@
   "voxy.config.general.renderer_backend.tooltip": "Selects Voxy's renderer. Native uses Voxy's Vulkan/OpenGL renderer. Blaze3D uses Minecraft's public rendering API.",
   "voxy.config.general.renderer_backend.native": "Native",
   "voxy.config.general.renderer_backend.blaze3d": "Blaze3D",
+  "voxy.config.general.lod_shadows": "LOD Shadows",
+  "voxy.config.general.lod_shadows.tooltip": "Lets native Vulkan LODs receive shadows from Iris shader packs.",
 
   "voxy.confirm.iris_blaze3d.title": "Iris shaderpack active",
   "voxy.confirm.iris_blaze3d.message": "Blaze3D may have visual issues with this Iris shaderpack.\n\nRecommended: Use Native.",

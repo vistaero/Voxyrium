@@ -1,4 +1,4 @@
-// Both releases compile the same source tree. Only API differences are conditional.
+// All releases compile the same source tree. Only API differences are conditional.
 def targets = [
         '26.2': [loader_version: '0.19.3', fabric_api_version: '0.152.2+26.2',
                  sodium_version_modrinth: 'mc26.2-0.9.2-alpha.4-fabric', sodium_extra_allows: '0.9.1',
@@ -7,12 +7,17 @@ def targets = [
         '26.3': [loader_version: '0.19.5', fabric_api_version: '0.160.5+26.3',
                  'exact.sodium_version_modrinth': 'mc26.3-0.9.3-fabric',
                  modmenu_version: '21.0.0-beta.1', lithium_version: 'mc26.3-0.26.2-fabric',
-                 'compileOnly.iris_version': '1.11.7+26.3-fabric', lwjgl: '3.4.3']
+                 'compileOnly.iris_version': '1.11.7+26.3-fabric', lwjgl: '3.4.3'],
+        '26.4': [loader_version: '0.20.1', fabric_api_version: '0.169.3+26.4',
+                 'exact.sodium_version_modrinth': 'mc26.4-0.9.4-fabric',
+                 modmenu_version: '22.0.0-rc.1', lithium_version: 'mc26.4-0.27.0-fabric',
+                 'compileOnly.iris_version': '1.12.4+26.4-fabric', flashback_version: 'x7BfcoDE',
+                 lwjgl: '3.4.3']
 ]
 def minecraftTarget = project.minecraft_version.toString()
 def selected = targets[minecraftTarget]
 if (selected == null) {
-    throw new GradleException("Unsupported Minecraft target '${minecraftTarget}'; choose 26.2 or 26.3.")
+    throw new GradleException("Unsupported Minecraft target '${minecraftTarget}'; choose 26.2, 26.3, or 26.4.")
 }
 selected.each { key, value ->
     // Keep explicit -P dependency overrides, including smartDependency's modifiers.
@@ -26,7 +31,7 @@ project.ext.lwjglVersion = selected.lwjgl
 layout.buildDirectory = layout.projectDirectory.dir("build/minecraft-${minecraftTarget}")
 base.archivesName = "${project.archives_base_name}-mc${minecraftTarget}"
 
-// Directives are deliberately limited to the two supported APIs. Preserve line
+// MC_26_3 selects the shared RenderPearl API introduced in 26.3. Preserve line
 // numbers in generated files so compiler diagnostics point back to src/.
 def preprocess = { String text, String name ->
     def stack = []
@@ -38,10 +43,10 @@ def preprocess = { String text, String name ->
             def operation = marker[0][1]
             def condition = marker[0][2]
             if (operation == 'if') {
-                if (!(condition in ['MC_26_2', 'MC_26_3'])) {
+                if (!(condition in ['MC_26_2', 'MC_26_3', 'MC_26_4'])) {
                     throw new GradleException("${name}:${index + 1}: unknown condition '${condition}'")
                 }
-                boolean matches = condition == (minecraftTarget == '26.3' ? 'MC_26_3' : 'MC_26_2')
+                boolean matches = condition == 'MC_26_3' ? minecraftTarget != '26.2' : condition == 'MC_' + minecraftTarget.replace('.', '_')
                 stack.add([parent: enabled, matches: matches, otherwise: false])
                 enabled = enabled && matches
             } else {

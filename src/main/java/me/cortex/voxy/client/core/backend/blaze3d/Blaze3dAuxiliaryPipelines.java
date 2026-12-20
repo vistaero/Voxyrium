@@ -7,7 +7,11 @@ import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+//? if MC_26_4
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+//? else
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+//? endif
 import com.mojang.renderpearl.api.pipeline.UniformType;
 //? else
 import com.mojang.blaze3d.GpuFormat;
@@ -55,7 +59,11 @@ final class Blaze3dAuxiliaryPipelines {
                 .withFragmentShader(Identifier.fromNamespaceAndPath("voxy", "core/" + shader))
                 .withVertexBinding(0, DefaultVertexFormat.POSITION)
                 .withPrimitiveTopology(PrimitiveTopology.TRIANGLE_STRIP)
+//? if MC_26_4
+                .withColorTargetState(new ColorTargetState(Optional.empty(), writeMask)).withCull(false);
+//? else
                 .withColorTargetState(new ColorTargetState(Optional.empty(), format, writeMask)).withCull(false);
+//? endif
     }
     private Blaze3dAuxiliaryPipelines() {}
 }

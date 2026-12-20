@@ -45,7 +45,7 @@ public class VkViewport extends Viewport<VkViewport> {
         this.drawCallBuffer = new VkBuffer(ctx, 5L * 4 * (OPAQUE_DRAW_COUNT + TRANSLUCENT_DRAW_COUNT + TEMPORAL_DRAW_COUNT)).zero();
         this.positionScratchBuffer = new VkBuffer(ctx, 8L * 400000).zero();
         this.indirectLookupBuffer = new VkBuffer(ctx, HierarchicalOcclusionTraverser.MAX_QUEUE_SIZE * 4L + 4).zero();
-        this.visibilityBuffer = new VkBuffer(ctx, maxSectionCount * 4L).zero();
+        this.visibilityBuffer = new VkBuffer(ctx, maxSectionCount * 2L * Integer.BYTES).zero();
         this.hiZ = new VkHiZ(ctx, properties);
         ctx.flushImmediate();
     }
@@ -75,7 +75,7 @@ public class VkViewport extends Viewport<VkViewport> {
                 VK_IMAGE_ASPECT_COLOR_BIT, false);
         this.depthStencil = new VkImage2D(this.ctx, this.width, this.height, 1,
                 VK_FORMAT_D32_SFLOAT_S8_UINT,
-                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
                 VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, false,
                 //VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT + view-format list lets the
                 // depth-only aspect view alias the image directly. Without this,

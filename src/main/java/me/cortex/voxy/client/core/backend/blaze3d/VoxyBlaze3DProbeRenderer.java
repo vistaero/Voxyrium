@@ -9,7 +9,11 @@ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+//? if MC_26_4
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+//? else
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+//? endif
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
@@ -46,7 +50,11 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 //? if MC_26_3
+//? if MC_26_4
+import com.mojang.blaze3d.vertex.VertexFormat;
+//? else
 import com.mojang.renderpearl.api.vertex.VertexFormat;
+//? endif
 //? else
 import com.mojang.blaze3d.vertex.VertexFormat;
 //? endif
@@ -74,6 +82,9 @@ import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.FluidModel;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+//? if MC_26_4
+import net.minecraft.client.renderer.RenderPassLayouts;
+//? endif
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
@@ -856,7 +867,10 @@ public final class VoxyBlaze3DProbeRenderer {
             if (useOcclusion) {
                 gpuProfiler.begin(encoder, Blaze3dGpuProfiler.Stage.OCCLUDERS);
                 try (RenderPass pass = encoder.createRenderPass(() -> "Voxy near terrain occluders",
-                        lodColorTextureView, Optional.empty(), lodDepthTextureView, OptionalDouble.empty())) {
+//? if MC_26_4
+                        RenderPassLayouts.COLOR_DEPTH,
+//? endif
+                    lodColorTextureView, Optional.empty(), lodDepthTextureView, OptionalDouble.empty())) {
                     preparePass(pass, matrices, camera, fogParameters, true);
                     drawOpaqueLods(pass, 0, lastOccluderMeshes);
                 }
@@ -870,6 +884,9 @@ public final class VoxyBlaze3DProbeRenderer {
             gpuProfiler.begin(encoder, Blaze3dGpuProfiler.Stage.OPAQUE);
             try (RenderPass pass = encoder.createRenderPass(
                     () -> "Voxy Blaze3D offscreen opaque",
+//? if MC_26_4
+                    RenderPassLayouts.COLOR_DEPTH,
+//? endif
                     lodColorTextureView,
                     Optional.empty(),
                     lodDepthTextureView,
@@ -878,8 +895,17 @@ public final class VoxyBlaze3DProbeRenderer {
                 if (testCubeVisible && markerVertexBuffer != null) {
                     TextureAtlas blockAtlas = getBlockAtlas();
 //? if MC_26_3
+//? if MC_26_4
+                    pass.setPipeline(RenderSystem.getCompiledPipeline(MARKER_PIPELINE, pass.activeSubpass()));
+//? else
                     pass.setPipeline(RenderSystem.getCompiledPipeline(MARKER_PIPELINE));
+//? endif
+//? if MC_26_4
+                    var texture = blockAtlas.getTexture();
+                    pass.setUniform("Sampler0", texture.textureView(), texture.sampler());
+//? else
                     pass.setUniform("Sampler0", blockAtlas.getTextureView(), blockAtlas.getSampler());
+//? endif
 //? else
                     pass.setPipeline(MARKER_PIPELINE);
                     pass.bindTexture("Sampler0", blockAtlas.getTextureView(), blockAtlas.getSampler());
@@ -944,6 +970,9 @@ public final class VoxyBlaze3DProbeRenderer {
                     0, 0, 0, 0, 0, lodDepthTexture.getWidth(0), lodDepthTexture.getHeight(0));
             try (RenderPass pass = encoder.createRenderPass(
                     () -> "Voxy Blaze3D offscreen translucent",
+//? if MC_26_4
+                    RenderPassLayouts.COLOR_DEPTH,
+//? endif
                     lodColorTextureView,
                     Optional.empty(),
                     lodDepthTextureView,
@@ -999,6 +1028,9 @@ public final class VoxyBlaze3DProbeRenderer {
         float transitionStart = Math.max(0.0f, transitionEnd - vanillaTransitionChunks * 16.0f);
         try (RenderPass pass = encoder.createRenderPass(
                 () -> translucent ? "Voxy Blaze3D translucent composite" : "Voxy Blaze3D opaque composite",
+//? if MC_26_4
+                RenderPassLayouts.COLOR_DEPTH,
+//? endif
                 colorTarget,
                 Optional.empty(),
                 depthTarget,
@@ -1010,7 +1042,11 @@ public final class VoxyBlaze3DProbeRenderer {
                     new Vector3f(zeroToOne ? 1.0f : 0.0f, transitionStart, transitionEnd),
                     new Matrix4f(matrices.projection())));
 //? if MC_26_3
+//? if MC_26_4
+            pass.setPipeline(RenderSystem.getCompiledPipeline((translucent ? LOD_TRANSLUCENT_COMPOSITE_PIPELINE : LOD_COMPOSITE_PIPELINE).get(), pass.activeSubpass()));
+//? else
             pass.setPipeline(RenderSystem.getCompiledPipeline((translucent ? LOD_TRANSLUCENT_COMPOSITE_PIPELINE : LOD_COMPOSITE_PIPELINE).get()));
+//? endif
             pass.setUniform("Sampler0", lodColorTextureView,
 //? else
             pass.setPipeline((translucent ? LOD_TRANSLUCENT_COMPOSITE_PIPELINE : LOD_COMPOSITE_PIPELINE).get());
@@ -1036,11 +1072,20 @@ public final class VoxyBlaze3DProbeRenderer {
 
     private static void seedSodiumDepth(CommandEncoder encoder, ChunkRenderMatrices matrices) {
         if (renderLodAboveTerrain) return;
+//? if MC_26_4
+        try (RenderPass pass = encoder.createRenderPass(() -> "Voxy Sodium depth prefill",
+                RenderPassLayouts.COLOR_DEPTH, lodColorTextureView,
+//? else
         try (RenderPass pass = encoder.createRenderPass(() -> "Voxy Sodium depth prefill", lodColorTextureView,
+//? endif
                 Optional.empty(), lodDepthTextureView, OptionalDouble.empty())) {
             RenderSystem.bindDefaultUniforms(pass);
 //? if MC_26_3
+//? if MC_26_4
+            pass.setPipeline(RenderSystem.getCompiledPipeline(LOD_DEPTH_SEED_PIPELINE.get(), pass.activeSubpass()));
+//? else
             pass.setPipeline(RenderSystem.getCompiledPipeline(LOD_DEPTH_SEED_PIPELINE.get()));
+//? endif
 //? else
             pass.setPipeline(LOD_DEPTH_SEED_PIPELINE.get());
 //? endif
@@ -1317,7 +1362,11 @@ public final class VoxyBlaze3DProbeRenderer {
             return;
         }
 //? if MC_26_3
+//? if MC_26_4
+        pass.setPipeline(RenderSystem.getCompiledPipeline((renderLodAboveTerrain ? LOD_OVERLAY_PIPELINE : LOD_PIPELINE).get(), pass.activeSubpass()));
+//? else
         pass.setPipeline(RenderSystem.getCompiledPipeline((renderLodAboveTerrain ? LOD_OVERLAY_PIPELINE : LOD_PIPELINE).get()));
+//? endif
 //? else
         pass.setPipeline((renderLodAboveTerrain ? LOD_OVERLAY_PIPELINE : LOD_PIPELINE).get());
 //? endif
@@ -1373,7 +1422,11 @@ public final class VoxyBlaze3DProbeRenderer {
             return;
         }
 //? if MC_26_3
+//? if MC_26_4
+        pass.setPipeline(RenderSystem.getCompiledPipeline((renderLodAboveTerrain ? LOD_WATER_OVERLAY_PIPELINE : LOD_WATER_PIPELINE).get(), pass.activeSubpass()));
+//? else
         pass.setPipeline(RenderSystem.getCompiledPipeline((renderLodAboveTerrain ? LOD_WATER_OVERLAY_PIPELINE : LOD_WATER_PIPELINE).get()));
+//? endif
 //? else
         pass.setPipeline((renderLodAboveTerrain ? LOD_WATER_OVERLAY_PIPELINE : LOD_WATER_PIPELINE).get());
 //? endif
@@ -1829,7 +1882,11 @@ public final class VoxyBlaze3DProbeRenderer {
         pendingMesherWorld = world;
         world.acquireRef();
 
+//? if MC_26_4
+        GpuTexture atlas = getBlockAtlas().getTexture().texture();
+//? else
         GpuTexture atlas = getBlockAtlas().getTexture();
+//? endif
         int width = atlas.getWidth(0);
         int height = atlas.getHeight(0);
         long byteCount = (long) width * height * atlas.getFormat().blockSize();
@@ -1839,9 +1896,15 @@ public final class VoxyBlaze3DProbeRenderer {
                 byteCount);
         try {
             CommandEncoder readbackEncoder = RenderSystem.getDevice().createCommandEncoder();
+//? if MC_26_4
+            readbackEncoder.copyTextureToBuffer(atlas, readback, 0L, 0);
+            RenderSystem.queueFencedTask(() -> completeAtlasReadback(world, generation, readback, width, height));
+            readbackEncoder.submit();
+//? else
             readbackEncoder.copyTextureToBuffer(atlas, readback, 0L,
                     () -> completeAtlasReadback(world, generation, readback, width, height), 0);
             readbackEncoder.submit();
+//? endif
         } catch (RuntimeException exception) {
             readback.close();
             if (generation == mesherGeneration) {
@@ -3682,10 +3745,18 @@ public final class VoxyBlaze3DProbeRenderer {
                                      int cellZ) {
         BlockState state = mapper.getBlockStateFromBlockId(Mapper.getBlockId(getState(neighborhood, cellX, cellY, cellZ)));
         FluidState sample = state.getFluidState();
+//? if MC_26_4
+        if ((expectedFluid.getType() == sample.getType())) {
+//? else
         if (expectedFluid.getType().isSame(sample.getType())) {
+//? endif
             FluidState above = mapper.getBlockStateFromBlockId(Mapper.getBlockId(
                     getState(neighborhood, cellX, cellY + 1, cellZ))).getFluidState();
+//? if MC_26_4
+            return (expectedFluid.getType() == above.getType()) ? 1.0f : sample.getOwnHeight();
+//? else
             return expectedFluid.getType().isSame(above.getType()) ? 1.0f : sample.getOwnHeight();
+//? endif
         }
         return state.isSolid() ? -1.0f : 0.0f;
     }

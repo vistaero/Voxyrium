@@ -293,6 +293,13 @@ public class IrisShaderPatch {
         return this.patchData.useDynamicFarPlane;
     }
 
+//? if MC_26_4
+    public BlendState blendForTarget(int target) {
+        if (this.patchData.blending == null) return null;
+        return this.patchData.blending.getOrDefault(target, this.patchData.blending.get(-1));
+    }
+//? endif
+
     public Runnable createBlendSetup() {
         if (this.patchData.blending == null || this.patchData.blending.isEmpty()) {
             return ()->{};//No blending change

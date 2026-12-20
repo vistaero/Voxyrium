@@ -36,6 +36,9 @@ public class VoxyConfig {
     public float subDivisionSize = 64;
     public int blaze3dLodUploadsPerFrame = 8;
     public String fogMode;
+//? if MC_26_4
+    public boolean lodShadows = false;
+//? endif
     public boolean dontUseSodiumBuilderThreads = false;
     public String rendererBackend = "native";
     public boolean showBlaze3dIrisWarning = true;

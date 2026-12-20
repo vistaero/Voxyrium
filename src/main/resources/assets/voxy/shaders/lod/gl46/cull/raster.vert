@@ -55,13 +55,16 @@ void main() {
     gl_Position.xy += getTAA()*gl_Position.w;//Apply TAA if we have it
     #endif
 
-    //Write to the section id, to track temporal over time (litterally just need a single bit, 1 fking bit, but no)
+    #ifdef VOXY_VULKAN
+    // One slot per frame parity. The raster pass never reads the slot it writes.
+    id = sid * 2u + (frameId & 1u);
+    value = frameId + 1u;
+    #else
     id = sid;
-
-    //Me when data race condition between visibilityData in the vert shader and frag shader
     uint previous = visibilityData[sid]&0x7fffffffu;
     bool wasVisibleLastFrame = previous==(frameId-1);
     value = (frameId&0x7fffffffu)|(uint(wasVisibleLastFrame)<<31);//Encode if it was visible last frame
+    #endif
 }
 
 

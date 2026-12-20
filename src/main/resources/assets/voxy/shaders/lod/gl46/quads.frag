@@ -17,6 +17,10 @@ layout(binding = 0) uniform sampler2D blockModelAtlas;
 layout(binding = 2) uniform sampler2D depthTex;
 #endif
 
+#ifdef IRIS_POST_HAND
+layout(binding = IRIS_PRE_TRANSLUCENT_DEPTH_BINDING) uniform sampler2D irisPreTranslucentDepth;
+#endif
+
 //#define DEBUG_RENDER
 
 //TODO: need to fix when merged quads have discardAlpha set to false but they span multiple tiles
@@ -181,6 +185,13 @@ void main() {
         VOXY_DISCARD_FRAGMENT();
     }
 
+    #ifdef IRIS_POST_HAND
+    // The opaque pass's stencil predates Iris's solid hand.
+    if (texelFetch(irisPreTranslucentDepth, ivec2(gl_FragCoord.xy), 0).r != FAR) {
+        VOXY_DISCARD_FRAGMENT();
+    }
+    #endif
+
 
     //Also, small quad is really fking over the mipping level somehow
     #ifndef TRANSLUCENT
@@ -233,7 +244,13 @@ void main() {
     }
 
     uint face = getFace();
-    face ^= uint((face&1u)!=uint(gl_FrontFacing!=((face>>1)!=0u)));
+    bool frontFacing = gl_FrontFacing;
+    #ifdef VOXY_VULKAN
+    // The shared indices use GL winding. Vulkan evaluates the opposite orientation
+    // with the positive-height viewport, so restore the facing used by the pack.
+    frontFacing = !frontFacing;
+    #endif
+    face ^= uint((face&1u)!=uint(frontFacing!=((face>>1)!=0u)));
     voxy_emitFragment(VoxyFragmentParameters(colour, tile, texPos, face, modelId, getLightmapUv(interData.y), tint, model.customId));
 
     #endif

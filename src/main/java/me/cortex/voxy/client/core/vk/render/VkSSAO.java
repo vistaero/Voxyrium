@@ -144,7 +144,7 @@ public class VkSSAO {
                 VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT);
         if (this.isBetterSSAO) {
             VkFrameHost.transitionMcImage(cmd, rt.mcDepth(), true,
-                    VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                    VkFrameHost.HOST_DEPTH_LAYOUT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
         }
 
@@ -162,7 +162,7 @@ public class VkSSAO {
 
         if (this.isBetterSSAO) {
             VkFrameHost.transitionMcImage(cmd, rt.mcDepth(), true,
-                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VkFrameHost.HOST_DEPTH_LAYOUT,
                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
         }
         //SSAO output -> colour attachment for the translucent pass

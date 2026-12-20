@@ -36,11 +36,16 @@ public class MixinLevelRenderer {
 
     @Inject(method = "render", at = @At("HEAD"), order = 100)
 //? if MC_26_3
+//? if MC_26_4
+    private void voxy$injectIrisCompat(GraphicsResourceAllocator resourceAllocator, boolean renderOutline, CameraRenderState cameraState, GpuBufferSlice terrainFog, boolean consistentDepthRequired, CallbackInfo ci) {
+//? else
     private void voxy$injectIrisCompat(GraphicsResourceAllocator resourceAllocator, boolean renderOutline, CameraRenderState cameraState, GpuBufferSlice terrainFog, Vector4f fogColor, boolean shouldRenderSky, boolean consistentDepthRequired, CallbackInfo ci) {
+//? endif
 //? else
     private void voxy$injectIrisCompat(GraphicsResourceAllocator resourceAllocator, DeltaTracker deltaTracker, boolean renderOutline, CameraRenderState cameraState, Matrix4fc modelViewMatrix, GpuBufferSlice terrainFog, Vector4f fogColor, boolean shouldRenderSky, CallbackInfo ci) {
 //? endif
-        if (IrisUtil.irisShaderPackEnabled()) {
+        if (IrisUtil.irisShaderPackEnabled() && me.cortex.voxy.client.core.backend.VoxyGraphicsBackend.current()
+                == me.cortex.voxy.client.core.backend.VoxyGraphicsBackend.OPENGL) {
             var renderer = IVoxyRenderSystemHolder.getNullableHolder();
             if (renderer != null) {
                 //Fixthe fucking viewport dims, fuck iris

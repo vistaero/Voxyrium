@@ -4,7 +4,15 @@ package me.cortex.voxy.client.core.backend.blaze3d;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+//? if MC_26_4
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.device.GpuDebugOptions;
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
+import com.mojang.renderpearl.frontend.FrontendGpuDevice;
+import it.unimi.dsi.fastutil.ints.IntList;
+//? else
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+//? endif
 import com.mojang.renderpearl.api.device.DeviceInfo;
 import com.mojang.renderpearl.backend.api.GpuDeviceBackend;
 import com.mojang.renderpearl.api.commands.RenderPass;
@@ -87,6 +95,18 @@ public final class Blaze3dPipelineTargetsTest {
             if (pipeline.wantsDepthTexture()) throw new AssertionError("HiZ colour passes have no depth attachment");
         }
 
+//? if MC_26_4
+        var commands = Blaze3dAuxiliaryPipelines.HIZ_COMMANDS;
+        try {
+            verifySubpass(commands, RenderPassLayout.simple("Integer commands", GpuFormat.RGBA32_UINT),
+                    RenderPassLayout.simple("Wrong normalized target", GpuFormat.RGBA8_UNORM));
+            throw new AssertionError("An incompatible render pass was accepted");
+        } catch (IllegalArgumentException expected) {
+            if (!expected.getMessage().contains("not compatible with active Subpass")) throw expected;
+        }
+        if (accepted != 19) throw new AssertionError("Only compatible pipelines should reach the backend");
+        System.out.println("Blaze3D pipeline targets: 19 variants accepted; incompatible subpass rejected.");
+//? else
         // Negative control reproduces the exact runtime failure from the supplied log.
         RenderPipeline broken = RenderPipeline.builder().withLocation(Identifier.fromNamespaceAndPath("voxy", "invalid_depth_target"))
                 .withVertexShader(Identifier.fromNamespaceAndPath("voxy", "core/blaze3d_lod_composite"))
@@ -125,8 +145,49 @@ public final class Blaze3dPipelineTargetsTest {
         if (accepted != 6) throw new AssertionError("Invalid pipelines must fail before backend submission");
         System.out.println("Blaze3D pipeline targets: six actual variants accepted; independent discard shaders, logged failure and wrong integer target checked without a GPU.");
 //? endif
+//? endif
     }
 
+//? if MC_26_4
+    private static void verify(RenderPipeline pipeline, GpuFormat format) {
+        var layout = pipeline.wantsDepthTexture()
+                ? RenderPassLayout.simple("Test color and depth", format, GpuFormat.D32_FLOAT)
+                : RenderPassLayout.simple("Test color", format);
+        if (pipeline.getColorTargetStates().size() != layout.subpass(0).colorAttachments().size()) {
+            throw new AssertionError("Pipeline must declare each color attachment: " + pipeline.getLocation());
+        }
+        verifySubpass(pipeline, layout, layout);
+    }
+
+    private static void verifySubpass(RenderPipeline pipeline, RenderPassLayout pipelineLayout,
+                                      RenderPassLayout activeLayout) {
+        DeviceInfo info = new DeviceInfo("Headless test", "", "", true, "Test", 1,
+                null, null, Set.of(), null, null);
+        GpuDeviceBackend device = (GpuDeviceBackend) Proxy.newProxyInstance(GpuDeviceBackend.class.getClassLoader(),
+                new Class<?>[]{GpuDeviceBackend.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getDeviceInfo" -> info;
+                    case "createCommandEncoder" -> null;
+                    default -> throw new AssertionError("Unexpected device call: " + method);
+                });
+        RenderPassBackend backend = (RenderPassBackend) Proxy.newProxyInstance(RenderPassBackend.class.getClassLoader(),
+                new Class<?>[]{RenderPassBackend.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "setPipeline" -> { accepted++; yield null; }
+                    case "close" -> null;
+                    default -> throw new AssertionError("Unexpected render backend call: " + method);
+                });
+        BackendRenderPipeline compiledBackend = (BackendRenderPipeline) Proxy.newProxyInstance(
+                BackendRenderPipeline.class.getClassLoader(), new Class<?>[]{BackendRenderPipeline.class},
+                (proxy, method, args) -> { throw new AssertionError("Unexpected pipeline call: " + method); });
+        var compiled = new FrontendRenderPipeline(pipeline.getLocation().toString(), compiledBackend,
+                IntList.of(), new Object2IntOpenHashMap<>(), List.of(), pipeline.getColorTargetStates(),
+                pipeline.wantsDepthTexture(), pipeline.pushConstantSize(), pipelineLayout.subpass(0));
+        var frontend = new FrontendGpuDevice(device, new GpuDebugOptions(0, false, false, false, false, false));
+        try (RenderPass pass = new FrontendRenderPass(backend, frontend, activeLayout, () -> {},
+                new RenderPass.RenderArea(0, 0, 4, 4), List.of())) {
+            pass.setPipeline(compiled);
+        }
+    }
+//? else
     private static void verify(RenderPipeline pipeline, GpuFormat format) {
         DeviceInfo info = new DeviceInfo("Headless test", "", "", true, "Test", 1,
                 null, null, Set.of(), null, null);
@@ -178,4 +239,5 @@ public final class Blaze3dPipelineTargetsTest {
 //? endif
         }
     }
+//? endif
 }

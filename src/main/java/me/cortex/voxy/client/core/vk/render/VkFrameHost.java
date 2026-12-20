@@ -25,6 +25,23 @@ import static org.lwjgl.vulkan.VK10.*;
 public final class VkFrameHost {
     private VkFrameHost() {}
 
+    // RenderPearl 26.4 leaves its images in GENERAL outside render passes.
+//? if MC_26_4
+    public static final int HOST_COLOR_LAYOUT = VK_IMAGE_LAYOUT_GENERAL;
+//? else
+    public static final int HOST_COLOR_LAYOUT = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+//? endif
+//? if MC_26_4
+    public static final int HOST_DEPTH_LAYOUT = VK_IMAGE_LAYOUT_GENERAL;
+//? else
+    public static final int HOST_DEPTH_LAYOUT = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+//? endif
+//? if MC_26_4
+    public static final int HOST_SAMPLED_LAYOUT = VK_IMAGE_LAYOUT_GENERAL;
+//? else
+    public static final int HOST_SAMPLED_LAYOUT = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+//? endif
+
     /** VkImageView of MC's lightmap (bound as Voxy's terrain light sampler). */
     public static long lightmapView() {
         return ((VulkanGpuTextureView) Minecraft.getInstance().gameRenderer.levelLightmap()).vkImageView();

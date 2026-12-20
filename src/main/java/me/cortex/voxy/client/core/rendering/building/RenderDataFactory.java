@@ -326,9 +326,17 @@ public class RenderDataFactory {
     private float fluidHeight(FluidState expectedFluid, int cellX, int cellY, int cellZ) {
         BlockState state = this.getFluidBlockState(cellX, cellY, cellZ);
         FluidState sample = state.getFluidState();
+//? if MC_26_4
+        if ((expectedFluid.getType() == sample.getType())) {
+//? else
         if (expectedFluid.getType().isSame(sample.getType())) {
+//? endif
             FluidState above = this.getFluidBlockState(cellX, cellY+1, cellZ).getFluidState();
+//? if MC_26_4
+            return (expectedFluid.getType() == above.getType()) ? 1.0f : sample.getOwnHeight();
+//? else
             return expectedFluid.getType().isSame(above.getType()) ? 1.0f : sample.getOwnHeight();
+//? endif
         }
         return state.isSolid() ? -1.0f : 0.0f;
     }
@@ -340,7 +348,11 @@ public class RenderDataFactory {
             return false;
         }
         FluidState secondFluid = mapper.getBlockStateFromBlockId(Mapper.getBlockId(secondState)).getFluidState();
+//? if MC_26_4
+        return !secondFluid.isEmpty() && (firstFluid.getType() == secondFluid.getType());
+//? else
         return !secondFluid.isEmpty() && firstFluid.getType().isSame(secondFluid.getType());
+//? endif
     }
 
     private BlockState getFluidBlockState(int cellX, int cellY, int cellZ) {

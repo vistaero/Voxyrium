@@ -1,5 +1,12 @@
 accessWidener v1 official
 
+//? if MC_26_4
+accessible class com/mojang/renderpearl/backend/opengl/GlDevice
+accessible class com/mojang/renderpearl/backend/opengl/GlSampler
+accessible class com/mojang/renderpearl/backend/vulkan/VulkanGpuSampler
+accessible class com/mojang/renderpearl/backend/opengl/GlTexture
+accessible field com/mojang/renderpearl/frontend/FrontendGpuDevice backend Lcom/mojang/renderpearl/backend/api/GpuDeviceBackend;
+//? endif
 accessible class net/minecraft/client/multiplayer/ClientChunkCache$Storage
 #? if MC_26_3
 accessible class com/mojang/renderpearl/backend/opengl/GlDebug$LogEntry

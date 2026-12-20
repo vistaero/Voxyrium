@@ -44,7 +44,11 @@
     "sodium": "${allowed_sodium_versions}"
   },
   "breaks": {
+//? if MC_26_4
+    "iris": "<1.12.4",
+//? else
     "iris": ">=1.12-",
+//? endif
     "voxyworldgenv2": "=2.2.2"
   },
   "accessWidener": "voxy.accesswidener"

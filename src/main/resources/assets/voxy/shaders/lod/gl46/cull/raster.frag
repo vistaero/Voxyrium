@@ -11,6 +11,10 @@ flat in uint value;
 //out vec4 colour;
 
 void main() {
+    #ifdef VOXY_VULKAN
+    atomicExchange(visibilityData[id], value);
+    #else
     visibilityData[id] = value;
+    #endif
     //colour = vec4(float(id&7u)/7, float((id>>3)&7u)/7, float((id>>6)&7u)/7, 1);
 }

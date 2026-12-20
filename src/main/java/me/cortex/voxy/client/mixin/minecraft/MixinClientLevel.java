@@ -13,7 +13,6 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.dimension.DimensionType;
@@ -41,8 +40,11 @@ public abstract class MixinClientLevel {
             final int serverChunkRadius,
             final int serverSimulationDistance,
             final LevelExtractor levelExtractor,
+//? if MC_26_4
+//? else
             final boolean isDebug,
             final long biomeZoomSeed,
+//? endif
             final int seaLevel,
             CallbackInfo cir) {
         this.bottomSectionY = ((Level)(Object)this).getMinY()>>4;
@@ -73,12 +75,7 @@ public abstract class MixinClientLevel {
             var chunk = self.getChunk(pos.getX()>>4, pos.getZ()>>4, ChunkStatus.FULL, false);
             if (chunk != null) {
                 var section = chunk.getSection(csp.y() - this.bottomSectionY);
-                var lp = self.getLightEngine();
-
-                var blp = lp.getLayerListener(LightLayer.BLOCK).getDataLayerData(csp);
-                var slp = lp.getLayerListener(LightLayer.SKY).getDataLayerData(csp);
-
-                VoxelIngestService.rawIngest(wi, section, csp.x(), csp.y(), csp.z(), blp == null ? null : blp.copy(), slp == null ? null : slp.copy());
+                VoxelIngestService.ingestLitSection(wi, section, csp, self.getLightEngine());
             }
         }
     }

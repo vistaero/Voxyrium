@@ -3,7 +3,7 @@ package me.cortex.voxy.client.iris;
 import me.cortex.voxy.client.config.VoxyConfig;
 import me.cortex.voxy.client.core.IVoxyRenderSystemHolder;
 import me.cortex.voxy.client.core.RenderProperties;
-import me.cortex.voxy.client.core.VoxyRenderSystem;
+import me.cortex.voxy.client.core.rendering.Viewport;
 import net.irisshaders.iris.gl.uniform.UniformHolder;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
@@ -17,33 +17,37 @@ public class VoxyUniforms {
     //TODO: fix this so that it directly capturesthe render system? (or atleast the holder?)
 
     public static Matrix4f getViewProjection() {
-        var vrs = IVoxyRenderSystemHolder.getNullable();
-        if (vrs == null) {
+        var view = getViewport();
+        if (view == null || view.projection == null || view.modelView == null || view.MVP == null) {
             return new Matrix4f();
         }
-        var view = vrs.getViewport();
         return conditionallyReverseRevZ(view.properties, new Matrix4f(view.MVP));
     }
 
     public static Matrix4f getModelView() {
-        var vrs = IVoxyRenderSystemHolder.getNullable();
-        if (vrs == null) {
-            return new Matrix4f();
-        }
-        return new Matrix4f(vrs.getViewport().modelView);
+        var view = getViewport();
+        return view == null || view.modelView == null ? new Matrix4f() : new Matrix4f(view.modelView);
     }
 
     public static Matrix4f getProjection() {
-        var vrs = IVoxyRenderSystemHolder.getNullable();
-        if (vrs == null) {
+        var view = getViewport();
+        if (view == null || view.projection == null || view.modelView == null || view.MVP == null) {
             return new Matrix4f();
         }
-        var view = vrs.getViewport();
         var mat = view.projection;
         if (mat == null) {
             return new Matrix4f();
         }
         return conditionallyReverseRevZ(view.properties, new Matrix4f(mat));
+    }
+
+    private static Viewport<?> getViewport() {
+        var renderer = IVoxyRenderSystemHolder.getNullable();
+        if (renderer == null) return null;
+//? if MC_26_4
+        if (renderer.vkCore != null) return renderer.vkCore.irisViewport();
+//? endif
+        return renderer.getViewport();
     }
 
     //In is safe to mutate
@@ -65,22 +69,14 @@ public class VoxyUniforms {
         uniforms
                 .uniform1i(PER_FRAME, "vxRenderDistance", ()->Math.round(VoxyConfig.CONFIG.sectionRenderDistance*32))//In chunks
                 .uniform1f(PER_FRAME, "vxFarPlane", ()->{
-                    var vrs = IVoxyRenderSystemHolder.getNullable();
-                    if (vrs == null) {
-                        return 16.0f;
-                    }
-                    var view = vrs.getViewport();
+                    var view = getViewport();
                     if (view == null) {
                         return 16.0f;
                     }
                     return view.farPlane;
                 })
                 .uniform1f(PER_FRAME, "vxNearPlane", ()->{
-                    var vrs = IVoxyRenderSystemHolder.getNullable();
-                    if (vrs == null) {
-                        return 3000.0f;
-                    }
-                    var view = vrs.getViewport();
+                    var view = getViewport();
                     if (view == null) {
                         return 3000.0f;
                     }

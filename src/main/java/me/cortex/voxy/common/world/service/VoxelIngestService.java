@@ -11,12 +11,15 @@ import me.cortex.voxy.common.world.WorldEngine;
 import me.cortex.voxy.common.world.WorldUpdater;
 import me.cortex.voxy.commonImpl.VoxyCommon;
 import me.cortex.voxy.commonImpl.WorldIdentifier;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.chunk.DataLayer;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.lighting.LayerLightEventListener;
 import net.minecraft.world.level.lighting.LayerLightSectionStorage;
+import net.minecraft.world.level.lighting.LevelLightEngine;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.concurrent.ConcurrentLinkedDeque;
@@ -37,8 +40,10 @@ public class VoxelIngestService {
             var section = task.section;
             var vs = SECTION_CACHE.get().setPosition(task.cx, task.cy, task.cz);
 
-            if (section.hasOnlyAir() && task.blockLight == null && task.skyLight == null) {//If the chunk section has lighting data, propagate it
-                WorldUpdater.insertUpdate(task.world, vs.zero());
+            if (section.hasOnlyAir() && isUniform(task.blockLight) && isUniform(task.skyLight)) {
+                int block = task.blockLight == null ? 0 : task.blockLight.get(0, 0, 0);
+                int sky = task.skyLight == null ? 0 : task.skyLight.get(0, 0, 0);
+                WorldUpdater.insertUpdate(task.world, vs.fillAir((byte) (sky | (block << 4))));
             } else {
                 VoxelizedSection csec = WorldConversionFactory.convert(
                         vs,
@@ -54,6 +59,10 @@ public class VoxelIngestService {
             //Release the ref we had acquired for the world
             task.world.releaseRef();
         }
+    }
+
+    private static boolean isUniform(DataLayer layer) {
+        return layer == null || layer.isDefinitelyHomogenous();
     }
 
     @NotNull
@@ -89,6 +98,28 @@ public class VoxelIngestService {
 
     private static boolean shouldIngestSection(LevelChunkSection section, int cx, int cy, int cz) {
         return true;
+    }
+
+    // For an absent layer, vanilla's sky engine returns the bottom plane of
+    // the next stored layer above it, or full sky if there is no layer above.
+    private static DataLayer snapshotInheritedSky(LayerLightEventListener sky, SectionPos pos) {
+        var sample = new BlockPos.MutableBlockPos();
+        int baseX = pos.minBlockX();
+        int baseY = pos.minBlockY();
+        int baseZ = pos.minBlockZ();
+        int first = sky.getLightValue(sample.set(baseX, baseY, baseZ));
+        DataLayer result = null;
+        for (int z = 0; z < 16; z++) {
+            for (int x = 0; x < 16; x++) {
+                int value = sky.getLightValue(sample.set(baseX + x, baseY, baseZ + z));
+                if (value == first) continue;
+                if (result == null) result = new DataLayer(first);
+                for (int y = 0; y < 16; y++) {
+                    result.set(x, y, z, value);
+                }
+            }
+        }
+        return result != null ? result : new DataLayer(first);
     }
 
     public boolean enqueueIngest(WorldEngine engine, LevelChunk chunk) {
@@ -144,9 +175,13 @@ public class VoxelIngestService {
 
 
         i = chunk.getMinSectionY() - 1;
+        DataLayer inheritedSky = null;
         for (var section : chunk.getSections()) {
             i++;
-            if (section == null || !shouldIngestSection(section, chunk.getPos().x(), i, chunk.getPos().z())) continue;
+            if (section == null || !shouldIngestSection(section, chunk.getPos().x(), i, chunk.getPos().z())) {
+                inheritedSky = null;
+                continue;
+            }
             //if (section.isEmpty()) continue;
             var pos = SectionPos.of(chunk.getPos(), i);
 
@@ -158,6 +193,10 @@ public class VoxelIngestService {
             var sl = slp.getDataLayerData(pos);
             if (sl != null) {
                 sl = sl.copy();
+                inheritedSky = null;
+            } else {
+                if (inheritedSky == null) inheritedSky = snapshotInheritedSky(slp, pos);
+                sl = inheritedSky;
             }
 
             //If its null for either, assume failure to obtain lighting and ignore section
@@ -224,6 +263,20 @@ public class VoxelIngestService {
         var engine = id.getOrCreateEngine();
         if (engine == null) return false;
         return rawIngest(engine, section, x, y, z, bl, sl);
+    }
+
+    public static boolean ingestLitSection(WorldIdentifier id, LevelChunkSection section, SectionPos pos, LevelLightEngine lighting) {
+        var instance = VoxyCommon.getInstance();
+        if (instance == null || !instance.isIngestEnabled(id)) return false;
+        return ingestLitSection(instance.getOrCreate(id), section, pos, lighting);
+    }
+
+    public static boolean ingestLitSection(WorldEngine engine, LevelChunkSection section, SectionPos pos, LevelLightEngine lighting) {
+        var block = lighting.getLayerListener(LightLayer.BLOCK).getDataLayerData(pos);
+        var skyListener = lighting.getLayerListener(LightLayer.SKY);
+        var sky = skyListener.getDataLayerData(pos);
+        return rawIngest(engine, section, pos.x(), pos.y(), pos.z(),
+                block == null ? null : block.copy(), sky == null ? snapshotInheritedSky(skyListener, pos) : sky.copy());
     }
 
     public static boolean rawIngest(WorldEngine engine, LevelChunkSection section, int x, int y, int z, DataLayer bl, DataLayer sl) {

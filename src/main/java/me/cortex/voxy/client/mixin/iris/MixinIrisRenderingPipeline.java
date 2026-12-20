@@ -6,6 +6,10 @@ import me.cortex.voxy.client.iris.IGetIrisVoxyPipelineData;
 import me.cortex.voxy.client.iris.IGetVoxyPatchData;
 import me.cortex.voxy.client.iris.IrisShaderPatch;
 import me.cortex.voxy.client.iris.IrisVoxyRenderPipelineData;
+//? if MC_26_4
+import me.cortex.voxy.client.iris.IrisVulkanPipeline;
+import me.cortex.voxy.client.core.VoxyTerrainRendering;
+//? endif
 import net.irisshaders.iris.gl.buffer.ShaderStorageBufferHolder;
 import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 import net.irisshaders.iris.shaderpack.programs.ProgramSet;
@@ -19,7 +23,50 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value = IrisRenderingPipeline.class, remap = false)
+//? if MC_26_4
+public class MixinIrisRenderingPipeline implements IGetVoxyPatchData, IGetIrisVoxyPipelineData, IrisVulkanPipeline.Access {
+    @Unique private IrisVulkanPipeline voxy$vulkan;
+
+    @Override
+    public IrisVulkanPipeline voxy$vulkanPipeline() { return this.voxy$vulkan; }
+
+    @Inject(method = "<init>", at = @At(value = "NEW", target = "net/irisshaders/iris/uniforms/buffer/FrameUniforms"))
+    private void voxy$createVulkanPipeline(ProgramSet programSet, CallbackInfo ci) {
+        if (this.patchData != null && me.cortex.voxy.client.core.vk.MinecraftVkHost.isMinecraftOnVulkan()) {
+            this.voxy$vulkan = new IrisVulkanPipeline((IrisRenderingPipeline)(Object)this,
+                    this.patchData, this.customUniforms, this.shaderStorageBufferHolder);
+        }
+    }
+
+    @Inject(method = "beginLevelRendering", at = @At("HEAD"))
+    private void voxy$invalidateDepth(CallbackInfo ci) {
+        if (this.voxy$vulkan != null) {
+            this.voxy$vulkan.beginFrame();
+            var renderer = IVoxyRenderSystemHolder.getNullable();
+            if (renderer != null && renderer.vkCore != null) renderer.vkCore.prepareIrisUniformViewport();
+        }
+    }
+
+    @Inject(method = "beginHand", at = @At("HEAD"))
+    private void voxy$renderOpaqueLods(CallbackInfo ci) {
+        if (this.voxy$vulkan != null) VoxyTerrainRendering.renderIris(this.voxy$vulkan, false);
+    }
+
+    @Inject(method = "beginTranslucents", at = @At("RETURN"))
+    private void voxy$renderTranslucentLods(CallbackInfo ci) {
+        if (this.voxy$vulkan != null) VoxyTerrainRendering.renderIris(this.voxy$vulkan, true);
+    }
+
+    @Inject(method = "destroy", at = @At("HEAD"))
+    private void voxy$releaseVulkanPrograms(CallbackInfo ci) {
+        if (this.voxy$vulkan != null) {
+            this.voxy$vulkan.close();
+            this.voxy$vulkan = null;
+        }
+    }
+//? else
 public class MixinIrisRenderingPipeline implements IGetVoxyPatchData, IGetIrisVoxyPipelineData {
+//? endif
     @Shadow @Final private CustomUniforms customUniforms;
     @Shadow private ShaderStorageBufferHolder shaderStorageBufferHolder;
     @Unique IrisShaderPatch patchData;
@@ -33,17 +80,26 @@ public class MixinIrisRenderingPipeline implements IGetVoxyPatchData, IGetIrisVo
         }
     }
 
+//? if MC_26_4
+    @Inject(method = "<init>", at = @At(value = "INVOKE", target = "Lnet/irisshaders/iris/pipeline/IrisRenderingPipeline;createSetupComputes([Lnet/irisshaders/iris/shaderpack/programs/ComputeSource;Lnet/irisshaders/iris/shaderpack/programs/ProgramSet;Lnet/irisshaders/iris/shaderpack/texture/TextureStage;)[Lnet/irisshaders/iris/pipeline/programs/ComputeProgram;"))
+//? else
     @Inject(method = "<init>", at = @At(value = "INVOKE", target = "Lnet/irisshaders/iris/pipeline/IrisRenderingPipeline;createSetupComputes([Lnet/irisshaders/iris/shaderpack/programs/ComputeSource;Lnet/irisshaders/iris/shaderpack/programs/ProgramSet;Lnet/irisshaders/iris/shaderpack/texture/TextureStage;)[Lnet/irisshaders/iris/gl/program/ComputeProgram;"))
+//? endif
     private void voxy$injectPipeline(ProgramSet programSet, CallbackInfo ci) {
-        if (this.patchData != null) {
+        if (this.patchData != null && me.cortex.voxy.client.core.backend.VoxyGraphicsBackend.current()
+                == me.cortex.voxy.client.core.backend.VoxyGraphicsBackend.OPENGL) {
             this.pipeline = IrisVoxyRenderPipelineData.buildPipeline((IrisRenderingPipeline)(Object)this, this.patchData, this.customUniforms, this.shaderStorageBufferHolder);
         }
     }
 
+//? if MC_26_4
+    @Inject(method = "beginLevelRendering", at = @At(value = "INVOKE", target = "Lnet/irisshaders/iris/uniforms/custom/CustomUniforms;update()V"))
+//? else
 //? if MC_26_3
     @Inject(method = "beginLevelRendering", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/backend/opengl/GlStateManager;_activeTexture(I)V", shift = At.Shift.BEFORE), remap = false)
 //? else
     @Inject(method = "beginLevelRendering", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/opengl/GlStateManager;_activeTexture(I)V", shift = At.Shift.BEFORE), remap = false)
+//? endif
 //? endif
     private void voxy$injectViewportSetup(CallbackInfo ci) {
         if (IrisUtil.CAPTURED_VIEWPORT_PARAMETERS != null) {

@@ -17,7 +17,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class MixinTerrainRenderContext {
     @Inject(method = "drawChunkLayer", at = @At("HEAD"))
     private void voxy$captureTerrain(RenderPass pass, ChunkSectionLayerGroup group, ChunkRenderMatrices matrices,
+//? if MC_26_4
+                                    double x, double y, double z, OitStage stage, boolean waterMask, CallbackInfo ci) {
+//? else
                                     double x, double y, double z, GpuSampler sampler, OitStage stage, CallbackInfo ci) {
+//? endif
         if (group == ChunkSectionLayerGroup.OPAQUE) {
             VoxyTerrainRendering.capture(matrices, x, y, z);
         }

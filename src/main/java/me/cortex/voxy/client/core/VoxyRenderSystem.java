@@ -2,7 +2,11 @@ package me.cortex.voxy.client.core;
 
 //? if MC_26_3
 import com.mojang.renderpearl.backend.opengl.GlConst;
+//? if MC_26_4
+import me.cortex.voxy.client.core.gl.VanillaGlState;
+//? else
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
+//? endif
 //? else
 import com.mojang.blaze3d.opengl.GlConst;
 import com.mojang.blaze3d.opengl.GlStateManager;
@@ -199,8 +203,16 @@ public class VoxyRenderSystem {
         }
 
         for (int i = 0; i < 12; i++) {
+//? if MC_26_4
+            VanillaGlState.get()._activeTexture(GlConst.GL_TEXTURE0+i);
+//? else
             GlStateManager._activeTexture(GlConst.GL_TEXTURE0+i);
+//? endif
+//? if MC_26_4
+            VanillaGlState.get()._bindTexture(0);
+//? else
             GlStateManager._bindTexture(0);
+//? endif
             glBindSampler(i, 0);
         }
     }
@@ -305,10 +317,26 @@ public class VoxyRenderSystem {
             oldBufferBindings[i] = glGetIntegeri(GL_SHADER_STORAGE_BUFFER_BINDING, i);
         }
 
+//? if MC_26_4
+        VanillaGlState.get()._enableDepthTest();
+//? else
         GlStateManager._enableDepthTest();
+//? endif
+//? if MC_26_4
+        VanillaGlState.get()._depthFunc(this.properties.closerEqualDepthCompare());
+//? else
         GlStateManager._depthFunc(this.properties.closerEqualDepthCompare());
+//? endif
+//? if MC_26_4
+        VanillaGlState.get()._depthMask(true);
+//? else
         GlStateManager._depthMask(true);
+//? endif
+//? if MC_26_4
+        VanillaGlState.get()._disablePolygonOffset();
+//? else
         GlStateManager._disablePolygonOffset();
+//? endif
 
         int oldFB = GL11.glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING);
 
@@ -380,19 +408,41 @@ public class VoxyRenderSystem {
         glViewport(dims[0], dims[1], dims[2], dims[3]);
 
         {//Reset state manager stuffs
+//? if MC_26_4
+//? else
             GlStateManager._glUseProgram(0);
+//? endif
             glUseProgram(0);
+//? if MC_26_4
+            VanillaGlState.get()._enableDepthTest();
+//? else
             GlStateManager._enableDepthTest();
+//? endif
             glEnable(GL_DEPTH_TEST);
             glDisable(GL_STENCIL_TEST);
 
+//? if MC_26_4
+//? else
             GlStateManager._glBindVertexArray(0);//Clear binding
+//? endif
             glBindVertexArray(0);
 
+//? if MC_26_4
+            VanillaGlState.get()._activeTexture(GlConst.GL_TEXTURE1);
+//? else
             GlStateManager._activeTexture(GlConst.GL_TEXTURE1);
+//? endif
             for (int i = 0; i < 12; i++) {
+//? if MC_26_4
+                VanillaGlState.get()._activeTexture(GlConst.GL_TEXTURE0+i);
+//? else
                 GlStateManager._activeTexture(GlConst.GL_TEXTURE0+i);
+//? endif
+//? if MC_26_4
+                VanillaGlState.get()._bindTexture(0);
+//? else
                 GlStateManager._bindTexture(0);
+//? endif
                 glBindSampler(i, 0);
             }
 
@@ -403,13 +453,29 @@ public class VoxyRenderSystem {
             for (int i = 0; i < oldBufferBindings.length; i++) {
                 glBindBufferBase(GL_SHADER_STORAGE_BUFFER, i, oldBufferBindings[i]);
             }
+//? if MC_26_4
+            VanillaGlState.get()._blendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+//? else
             GlStateManager._blendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
+//? endif
             glBlendEquation(GL_FUNC_ADD);
+//? if MC_26_4
+            VanillaGlState.get()._blendFuncSeparate(0,0, 0, 0);
+//? else
             GlStateManager._blendFuncSeparate(0,0, 0, 0);
+//? endif
             glBlendFunc(0, 0);
+//? if MC_26_4
+            VanillaGlState.get()._disableBlend(0);
+//? else
             GlStateManager._disableBlend(0);
+//? endif
             glDisable(GL_BLEND);
+//? if MC_26_4
+            VanillaGlState.get()._depthFunc(GL_LESS);
+//? else
             GlStateManager._depthFunc(GL_LESS);
+//? endif
             glDepthFunc(GL_LESS);
 
             //((SodiumShader) Iris.getPipelineManager().getPipelineNullable().getSodiumPrograms().getProgram(DefaultTerrainRenderPasses.CUTOUT).getInterface()).setupState(DefaultTerrainRenderPasses.CUTOUT, fogParameters);

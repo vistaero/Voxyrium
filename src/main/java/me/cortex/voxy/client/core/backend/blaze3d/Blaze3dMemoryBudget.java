@@ -2,7 +2,11 @@ package me.cortex.voxy.client.core.backend.blaze3d;
 
 import java.util.Locale;
 import me.cortex.voxy.common.Logger;
+//? if MC_26_4
+import oshi.spi.SystemInfoFactory;
+//? else
 import oshi.SystemInfo;
+//? endif
 
 /**
  * Estimates the working set and residency budget of the Blaze3D renderer. Each quad uses an
@@ -31,7 +35,11 @@ public final class Blaze3dMemoryBudget {
         String active = normalizeDeviceName(deviceName);
         try {
             long capacity = Long.MAX_VALUE;
+//? if MC_26_4
+            for (var card : SystemInfoFactory.create().getHardware().getGraphicsCards()) {
+//? else
             for (var card : new SystemInfo().getHardware().getGraphicsCards()) {
+//? endif
                 String name = normalizeDeviceName(card.getName());
                 if (!name.isEmpty() && !active.isEmpty()
                         && (active.contains(name) || name.contains(active)) && card.getVRam() > 0L) {
@@ -59,7 +67,11 @@ public final class Blaze3dMemoryBudget {
     public static long detectMeshCacheLimit() {
         long limit = 256L * MIB;
         try {
+//? if MC_26_4
+            long available = SystemInfoFactory.create().getHardware().getMemory().getAvailable();
+//? else
             long available = new SystemInfo().getHardware().getMemory().getAvailable();
+//? endif
             Runtime runtime = Runtime.getRuntime();
             long heapGrowth = Math.max(0L, runtime.maxMemory() - runtime.totalMemory());
             // Packed meshes use native RAM, outside the JVM heap. Reserve future heap growth

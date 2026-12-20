@@ -25,6 +25,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class MixinVulkanDevice {
     @Inject(method = "<init>", at = @At("TAIL"))
     private void voxy$registerHost(CallbackInfo ci) {
+//? if MC_26_4
+        var caps = ((VulkanDevice) (Object) this).vkDevice().getCapabilities();
+        if (!caps.VK_KHR_dynamic_rendering || !caps.VK_KHR_push_descriptor) {
+            Logger.warn("Voxy native Vulkan requires dynamic rendering and push descriptors on the Minecraft device.");
+            return;
+        }
+//? endif
         try {
             MinecraftVkHost.register(new MinecraftVkHostAdapter((VulkanDevice) (Object) this));
             Logger.info("Voxy: adopted Minecraft's Vulkan device (pure-VK host mode available)");

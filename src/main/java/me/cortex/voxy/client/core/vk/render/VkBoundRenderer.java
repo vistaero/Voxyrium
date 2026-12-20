@@ -89,7 +89,9 @@ public class VkBoundRenderer {
 
         if (count != 0) {
             {//uniform: same 128-byte layout as the GL BoundRenderer (MVP', cameraBlockPos, fract, renderDistance)
-                final float renderDistance = Minecraft.getInstance().options.getEffectiveRenderDistance() * 16;//In blocks
+                // Let LODs cover gaps in the last chunk of the vanilla view.
+                // The exact vanilla depth/stencil mask still owns covered pixels.
+                final float renderDistance = Math.max(0, Minecraft.getInstance().options.getEffectiveRenderDistance() - 1) * 16;
                 long ptr = this.uploadStream.upload(this.uniform, 0, 128);
                 long matPtr = ptr; ptr += 4 * 4 * 4;
 
@@ -151,7 +153,8 @@ public class VkBoundRenderer {
         vkCmdEndRenderingKHR(cmd);
 
         viewport.depthBound.transition(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
 
         store.postRender(viewport);

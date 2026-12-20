@@ -8,6 +8,7 @@ import com.mojang.blaze3d.textures.GpuTexture;
 import com.mojang.blaze3d.vulkan.VulkanGpuTexture;
 //? endif
 import me.cortex.voxy.client.core.model.bakery.IAtlasTextureReader;
+import me.cortex.voxy.client.core.vk.render.VkFrameHost;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.VkBufferImageCopy;
@@ -43,7 +44,7 @@ public final class VkAtlasTextureReader extends IAtlasTextureReader {
             var cmd = this.frameCtx.cmd();
             //MC keeps the sampled atlas in SHADER_READ_ONLY_OPTIMAL; move mip 0 to
             // TRANSFER_SRC for the copy, then restore it so MC's sampling is unaffected.
-            transition(cmd, image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+            transition(cmd, image, VkFrameHost.HOST_SAMPLED_LAYOUT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
             try (MemoryStack stack = stackPush()) {
                 var region = VkBufferImageCopy.calloc(1, stack)
                         .bufferOffset(0).bufferRowLength(0).bufferImageHeight(0);
@@ -53,7 +54,7 @@ public final class VkAtlasTextureReader extends IAtlasTextureReader {
                 region.imageExtent().set(width, height, 1);
                 vkCmdCopyImageToBuffer(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, staging.buffer, region);
             }
-            transition(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            transition(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VkFrameHost.HOST_SAMPLED_LAYOUT);
             this.frameCtx.flushImmediate();
 
             var out = new int[width * height];

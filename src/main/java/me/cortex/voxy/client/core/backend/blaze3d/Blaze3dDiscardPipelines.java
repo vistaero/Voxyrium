@@ -1,7 +1,11 @@
 package me.cortex.voxy.client.core.backend.blaze3d;
 
 //? if MC_26_3
+//? if MC_26_4
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+//? else
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+//? endif
 //? else
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 //? endif

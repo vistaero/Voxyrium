@@ -60,11 +60,16 @@ void main() {
     vec3 cornerPos = vec3(((ipos<<detail)-baseSectionPos)<<5)-cameraSubPos;
 
 
+    #ifdef VOXY_VULKAN
+    uint slot = sectionId * 2u + (frameId & 1u);
+    uint previousFrame = (frameId - 1u) & 0x7fffffffu;
+    bool shouldRender = visibilityData[slot] == frameId + 1u;
+    bool renderTemporally = visibilityData[slot ^ 1u] != previousFrame + 1u;
+    #else
     uint dat = visibilityData[sectionId];
-
-    //if the section was visible this frame
     bool shouldRender = (dat&0x7fffffffu) == frameId;
-    bool renderTemporally = (dat&0x80000000u)==0;// means, if it was not visible last frame
+    bool renderTemporally = (dat&0x80000000u)==0;
+    #endif
 
 
 

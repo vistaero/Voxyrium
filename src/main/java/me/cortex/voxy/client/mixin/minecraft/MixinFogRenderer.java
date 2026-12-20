@@ -27,7 +27,11 @@ public class MixinFogRenderer {
     private static boolean voxy$loggedRenderFogReplacement;
 
     @Inject(method = "setupFog", at = @At("RETURN"))
+//? if MC_26_4
+    private void voxy$modifyFog(Camera camera, int renderDistanceInChunks, DeltaTracker deltaTracker, float darkenWorldAmount, ClientLevel level, boolean shouldCreateBossFog, CallbackInfoReturnable<FogData> cir) {
+//? else
     private void voxy$modifyFog(Camera camera, int renderDistanceInChunks, DeltaTracker deltaTracker, float darkenWorldAmount, ClientLevel level, CallbackInfoReturnable<FogData> cir) {
+//? endif
         boolean blaze3dProbeActive = VoxyConfig.CONFIG.isBlaze3dRenderingEnabled()
                 && VoxyBlaze3DProbeRenderer.canApplyTerrainFog();
         boolean nativeRendererActive = VoxyConfig.CONFIG.isRenderingEnabled()

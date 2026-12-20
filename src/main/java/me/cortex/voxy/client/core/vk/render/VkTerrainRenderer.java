@@ -279,7 +279,7 @@ public class VkTerrainRenderer {
         }
 
         {//raster occlusion test into the visibility buffer (depth-tested box draw, no writes)
-            this.beginRendering(cmd, viewport, 0L, true);//depth-only
+            this.beginRendering(cmd, viewport, new long[0], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);//depth-only
             this.cullRaster.bind(cmd);
             VkCmd.setViewportScissor(cmd, viewport.width, viewport.height);
             try (var b = this.cullRaster.binder()) {
@@ -296,9 +296,10 @@ public class VkTerrainRenderer {
             // shader; the consumer is the cmdgen compute. Scope to those stages
             // instead of the previous fullBarrier (ALL_COMMANDS -> ALL_COMMANDS)
             // which forced a full pipeline stall on every frame.
-            this.ctx.barrier(VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+            this.ctx.barrier(VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                     VK_ACCESS_SHADER_WRITE_BIT,
-                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                    VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
         }
 
         {//command generation (indirect dispatch sized by prep)
@@ -426,13 +427,51 @@ public class VkTerrainRenderer {
 
     private void renderTerrain(VkViewport viewport, long colorView, VkShaderPipeline pipeline,
                                long indirectOffset, long drawCountOffset, int maxDrawCount, boolean clear) {
+        renderTerrain(viewport, new long[]{colorView}, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, pipeline,
+                indirectOffset, drawCountOffset, maxDrawCount, null);
+    }
+
+//? if MC_26_4
+    public void renderIris(VkViewport viewport, long[] targets, VkShaderPipeline pipeline,
+                           java.util.function.Consumer<VkShaderPipeline.Binder> bindings,
+                           boolean translucent, boolean temporal) {
+        if (this.geometry.getSectionCount() == 0) return;
+        int cap;
+        int maxDraw;
+        long offset;
+        long count;
+        if (translucent) {
+            cap = Math.min(this.geometry.getSectionCount(), VkViewport.TRANSLUCENT_DRAW_COUNT);
+            maxDraw = this.fixedCountBudget(this.fbTranslucentDraws, 256, cap);
+            offset = TRANSLUCENT_OFFSET * 20L;
+            count = 16;
+        } else if (temporal) {
+            cap = Math.min(this.geometry.getSectionCount(), VkViewport.TEMPORAL_DRAW_COUNT);
+            maxDraw = this.fixedCountBudget(this.fbTemporalDraws, 256, cap);
+            offset = TEMPORAL_OFFSET * 20L;
+            count = 20;
+        } else {
+            this.uploadUniform(viewport);
+            cap = Math.min((int) (this.geometry.getSectionCount() * 4.4 + 128), VkViewport.OPAQUE_DRAW_COUNT);
+            maxDraw = this.fixedCountBudget(this.fbOpaqueDraws, 1024, cap);
+            offset = 0;
+            count = 12;
+        }
+        renderTerrain(viewport, targets, VK_IMAGE_LAYOUT_GENERAL, pipeline, offset, count, maxDraw, bindings);
+    }
+//? endif
+
+    private void renderTerrain(VkViewport viewport, long[] colorViews, int colorLayout, VkShaderPipeline pipeline,
+                               long indirectOffset, long drawCountOffset, int maxDrawCount,
+                               java.util.function.Consumer<VkShaderPipeline.Binder> bindings) {
         var cmd = this.ctx.cmd();
         this.ctx.barrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
                 VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT,
                 VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,
                 VK_ACCESS_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_INDEX_READ_BIT);
 
-        this.beginRendering(cmd, viewport, colorView, !clear);//LOAD unless first pass (which cleared via compositor setup)
+        this.beginRendering(cmd, viewport, colorViews, colorLayout);
+        try {
         pipeline.bind(cmd);
         VkCmd.setViewportScissor(cmd, viewport.width, viewport.height);
         long lightmapView = VkFrameHost.lightmapView();
@@ -443,9 +482,10 @@ public class VkTerrainRenderer {
                     .ssbo(4, this.modelStore.modelColourBuffer)
                     .ssbo(5, viewport.positionScratchBuffer)
                     .sampler(8, this.modelStore.atlas.view, this.modelStore.atlasSampler, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
-                    .sampler(9, lightmapView, this.lightmapSampler, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
-                    .sampler(10, viewport.depthBoundSampleView, this.depthBoundSampler, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
-                    .push(cmd);
+                    .sampler(9, lightmapView, this.lightmapSampler, VkFrameHost.HOST_SAMPLED_LAYOUT)
+                    .sampler(10, viewport.depthBoundSampleView, this.depthBoundSampler, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            if (bindings != null) bindings.accept(b);
+            b.push(cmd);
         }
         vkCmdBindIndexBuffer(cmd, this.indexBuffer.buffer, 0, VK_INDEX_TYPE_UINT16);
         if (this.ctx.vk().hasDrawIndirectCount) {
@@ -468,16 +508,17 @@ public class VkTerrainRenderer {
             // clamped maxDrawCount is therefore correct, just less tight.
             vkCmdDrawIndexedIndirect(cmd, viewport.drawCallBuffer.buffer, indirectOffset, maxDrawCount, 5 * 4);
         }
-        vkCmdEndRenderingKHR(cmd);
+        } finally {
+            vkCmdEndRenderingKHR(cmd);
+        }
     }
 
     /**
      * Begin dynamic rendering over the offscreen targets (always LOAD; clears
-     * happen in the depth-setup pass). {@code colorView} selects the colour
-     * attachment (main colour vs SSAO output); 0 = depth-only.
+     * happen in the depth-setup pass). Color views may belong to Voxy or Iris.
      */
     private void beginRendering(VkCommandBuffer cmd, VkViewport viewport,
-                                long colorView, boolean load) {
+                                long[] colorViews, int colorLayout) {
         try (MemoryStack stack = stackPush()) {
             var depthAttach = VkRenderingAttachmentInfoKHR.calloc(stack).sType$Default()
                     .imageView(viewport.depthStencil.view)
@@ -494,13 +535,13 @@ public class VkTerrainRenderer {
                     .layerCount(1)
                     .pDepthAttachment(depthAttach)
                     .pStencilAttachment(stencilAttach);
-            if (colorView != 0L) {
-                var colorAttach = VkRenderingAttachmentInfoKHR.calloc(1, stack).sType$Default()
-                        .imageView(colorView)
-                        .imageLayout(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
-                        .loadOp(VK_ATTACHMENT_LOAD_OP_LOAD)
-                        .storeOp(VK_ATTACHMENT_STORE_OP_STORE);
-                info.pColorAttachments(colorAttach);
+            if (colorViews.length > 0) {
+                var colors = VkRenderingAttachmentInfoKHR.calloc(colorViews.length, stack);
+                for (int i = 0; i < colorViews.length; i++) {
+                    colors.get(i).sType$Default().imageView(colorViews[i]).imageLayout(colorLayout)
+                            .loadOp(VK_ATTACHMENT_LOAD_OP_LOAD).storeOp(VK_ATTACHMENT_STORE_OP_STORE);
+                }
+                info.pColorAttachments(colors);
             }
             vkCmdBeginRenderingKHR(cmd, info);
         }

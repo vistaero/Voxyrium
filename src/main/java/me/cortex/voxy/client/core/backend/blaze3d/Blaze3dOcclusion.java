@@ -4,7 +4,11 @@ package me.cortex.voxy.client.core.backend.blaze3d;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+//? if MC_26_4
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+//? else
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+//? endif
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
 //? else
@@ -32,10 +36,18 @@ import org.joml.Vector4f;
 import org.lwjgl.system.MemoryUtil;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+//? if MC_26_4
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
+//? endif
 import java.util.Optional;
 
 /** GPU-only conservative section visibility, derived from occluders rendered in the current frame. */
 final class Blaze3dOcclusion implements AutoCloseable {
+//? if MC_26_4
+    private static final RenderPassLayout HIZ_LAYOUT = RenderPassLayout.simple("Voxy hierarchical depth", GpuFormat.R32_FLOAT);
+    private static final RenderPassLayout VISIBILITY_LAYOUT = RenderPassLayout.simple("Voxy visibility", GpuFormat.R8_UNORM);
+    private static final RenderPassLayout COMMAND_LAYOUT = RenderPassLayout.simple("Voxy indirect commands", GpuFormat.RGBA32_UINT);
+//? endif
     private static final RenderPipeline COPY = Blaze3dAuxiliaryPipelines.HIZ_COPY;
     private static final RenderPipeline REDUCE = Blaze3dAuxiliaryPipelines.HIZ_REDUCE;
     private static final RenderPipeline VISIBILITY = Blaze3dAuxiliaryPipelines.HIZ_VISIBILITY;
@@ -94,10 +106,17 @@ final class Blaze3dOcclusion implements AutoCloseable {
         for (int level = 0; level < this.levels.length; level++) {
             GpuTextureView source = level == 0 ? depth : this.levels[level - 1];
             try (RenderPass pass = encoder.createRenderPass(() -> "Voxy conservative depth reduction",
+//? if MC_26_4
+                    HIZ_LAYOUT,
+//? endif
                     this.levels[level], Optional.empty())) {
                 RenderSystem.bindDefaultUniforms(pass);
 //? if MC_26_3
+//? if MC_26_4
+                pass.setPipeline(RenderSystem.getCompiledPipeline(level == 0 ? COPY : REDUCE, pass.activeSubpass()));
+//? else
                 pass.setPipeline(RenderSystem.getCompiledPipeline(level == 0 ? COPY : REDUCE));
+//? endif
                 pass.setUniform("Sampler0", source, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
 //? else
                 pass.setPipeline(level == 0 ? COPY : REDUCE);
@@ -108,10 +127,17 @@ final class Blaze3dOcclusion implements AutoCloseable {
             }
         }
         try (RenderPass pass = encoder.createRenderPass(() -> "Voxy section visibility",
+//? if MC_26_4
+                VISIBILITY_LAYOUT,
+//? endif
                 this.visibilityView, Optional.empty())) {
             RenderSystem.bindDefaultUniforms(pass);
 //? if MC_26_3
+//? if MC_26_4
+            pass.setPipeline(RenderSystem.getCompiledPipeline(VISIBILITY, pass.activeSubpass()));
+//? else
             pass.setPipeline(RenderSystem.getCompiledPipeline(VISIBILITY));
+//? endif
 //? else
             pass.setPipeline(VISIBILITY);
 //? endif
@@ -132,10 +158,17 @@ final class Blaze3dOcclusion implements AutoCloseable {
         if (this.commands != null) {
             encoder.writeToBuffer(this.counts.slice(), this.countData.duplicate());
             try (RenderPass pass = encoder.createRenderPass(() -> "Voxy GPU indirect command generation",
+//? if MC_26_4
+                    COMMAND_LAYOUT,
+//? endif
                     this.commandView, Optional.empty())) {
                 RenderSystem.bindDefaultUniforms(pass);
 //? if MC_26_3
+//? if MC_26_4
+                pass.setPipeline(RenderSystem.getCompiledPipeline(COMMANDS, pass.activeSubpass()));
+//? else
                 pass.setPipeline(RenderSystem.getCompiledPipeline(COMMANDS));
+//? endif
 //? else
                 pass.setPipeline(COMMANDS);
 //? endif
@@ -150,7 +183,11 @@ final class Blaze3dOcclusion implements AutoCloseable {
                 pass.draw(4, 1, 0, 0);
             }
             // GPU-to-GPU transfer, with no mapping, readback or wait on the render thread.
+//? if MC_26_4
+            encoder.copyTextureToBuffer(this.commandTexture, this.commands, 0, 0,
+//? else
             encoder.copyTextureToBuffer(this.commandTexture, this.commands, 0, () -> {}, 0,
+//? endif
                     0, 0, 768, 256);
         }
     }

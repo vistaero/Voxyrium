@@ -120,6 +120,13 @@ public class WorldImporter implements IDataImporter {
                 return null;
             }
 
+//? if MC_26_4
+            @Override
+            public PalettedContainer<Holder<Biome>> recreate(Holder<Biome> initialValue, int dataBits) {
+                return null;
+            }
+
+//? endif
             @Override
             public PackedData<Holder<Biome>> pack(Strategy<Holder<Biome>> provider) {
                 return null;

@@ -1,6 +1,9 @@
 package me.cortex.voxy.client.core.vk.render;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
+//? if MC_26_4
+import me.cortex.voxy.client.iris.IrisVulkanPipeline;
+//? endif
 import me.cortex.voxy.client.config.VoxyConfig;
 import me.cortex.voxy.client.core.RenderProperties;
 import me.cortex.voxy.client.core.VoxyRenderSystem;
@@ -62,6 +65,10 @@ public class VkRenderCore {
     private final VkBoundRenderer boundRenderer;
     private final StreamedBoundStore visibleSectionStream;
     private boolean shutDown = false;
+//? if MC_26_4
+    private IrisVulkanPipeline irisPipeline;
+    private VkViewport irisViewport;
+//? endif
     private final RenderDistanceTracker renderDistanceTracker;
     private final ViewportSelector<VkViewport> viewportSelector;
 
@@ -100,6 +107,12 @@ public class VkRenderCore {
             Runnable releaseModelStore = this.modelStore::free;
             gpuRollback.addFirst(releaseModelStore);
             this.modelService = new ModelBakerySubsystem(world.getMapper(), this.modelStore);
+//? if MC_26_4
+            if (me.cortex.voxy.client.core.util.IrisUtil.IRIS_INSTALLED) {
+                this.modelService.factory.setCustomBlockStateMapping(
+                        net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings.INSTANCE.getBlockStateIds());
+            }
+//? endif
             //Ownership transfers to the bakery after its constructor succeeds.
             gpuRollback.remove(releaseModelStore);
             gpuRollback.addFirst(this.modelService::shutdown);
@@ -201,6 +214,50 @@ public class VkRenderCore {
     // the LODs bounce relative to vanilla terrain while walking.
     public void renderFrame(RenderTarget target, MinecraftVkHostAdapter adapter, ChunkRenderMatrices matrices,
                             double camX, double camY, double camZ) {
+//? if MC_26_4
+        renderFrame(target, adapter, matrices, camX, camY, camZ, null);
+    }
+
+    public void prepareIrisUniformViewport() {
+        var client = Minecraft.getInstance();
+        var state = client.gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
+        if (state == null || !state.initialized) return;
+        var target = client.gameRenderer.mainRenderTarget();
+        var view = this.viewportSelector.getViewport();
+        view.setVanillaProjection(state.projectionMatrix)
+                .setProjection(VoxyRenderSystem.computeProjectionMat(this.properties, state.projectionMatrix),
+                        VoxyRenderSystem.getNearPlane(), 16 * 3000)
+                .setModelView(state.viewRotationMatrix)
+                .setCamera(state.pos.x, state.pos.y, state.pos.z)
+                .setScreenSize(target.width, target.height)
+                .update();
+        this.irisViewport = view;
+    }
+
+    public VkViewport irisViewport() {
+        return this.irisViewport;
+    }
+
+    public void renderIrisTranslucent(MinecraftVkHostAdapter adapter, IrisVulkanPipeline iris) {
+        if (this.irisPipeline != iris || this.irisViewport == null) return;
+        var cmd = adapter.frameCommandBuffer();
+        if (cmd == null) throw new IllegalStateException("No Vulkan command buffer for Iris translucency");
+        this.frameCtx.beginFrame(cmd);
+        try {
+            iris.draw(this.terrainRenderer, this.irisViewport, true, false);
+            iris.exportDepth(this.irisViewport, true);
+        } finally {
+            this.frameCtx.endFrame();
+            this.frameCtx.pollRetired();
+        }
+    }
+
+    public void renderFrame(RenderTarget target, MinecraftVkHostAdapter adapter, ChunkRenderMatrices matrices,
+                            double camX, double camY, double camZ, IrisVulkanPipeline iris) {
+        this.irisViewport = null;
+        if (this.irisPipeline != iris && this.irisPipeline != null) this.irisPipeline.release();
+        this.irisPipeline = iris;
+//? endif
         var frameCmd = adapter.frameCommandBuffer();
         if (frameCmd == null) {
             Logger.warn("Voxy VK: no frame command buffer at hook point, skipping frame");
@@ -246,6 +303,13 @@ public class VkRenderCore {
             this.boundRenderer.render(viewport, this.visibleSectionStream);
 
             //2. opaque LOD terrain (draw calls generated LAST frame)
+//? if MC_26_4
+            if (iris != null) {
+                this.irisViewport = viewport;
+                iris.prepare(this.frameCtx, this.uploadStream, viewport);
+                iris.draw(this.terrainRenderer, viewport, false, false);
+            } else
+//? endif
             this.terrainRenderer.renderOpaque(viewport, false);
 
             //3. HiZ + node management + hierarchical traversal
@@ -264,6 +328,12 @@ public class VkRenderCore {
             //5. temporal, then SSAO (reads colour+depth, writes colourSSAO with
             // sanitized alpha), then translucents onto the SSAO output — the same
             // opaque->temporal->SSAO->translucent order as the GL pipeline
+//? if MC_26_4
+            if (iris != null) {
+                iris.draw(this.terrainRenderer, viewport, false, true);
+                iris.exportDepth(viewport, false);
+            } else {
+ //? endif
             this.terrainRenderer.renderTemporal(viewport);
             this.ssao.compute(viewport, rt);
             this.terrainRenderer.renderTranslucent(viewport);
@@ -271,6 +341,9 @@ public class VkRenderCore {
             //6. composite into MC's frame
             this.compositor.offscreenToSampled(viewport);
             this.compositor.composite(rt);
+//? if MC_26_4
+            }
+//? endif
 
             //7. dynamic CPU work (uploads recycled, model baking, render distance tracking)
             this.uploadStream.tick();
@@ -327,6 +400,9 @@ public class VkRenderCore {
         // them is strictly safer than a native crash.
         boolean deviceAlive = MinecraftVkHost.get() != null;
         if (deviceAlive) {
+//? if MC_26_4
+            if (this.irisPipeline != null) this.irisPipeline.release();
+//? endif
             try {
                 //Idle the device BEFORE destroying anything, so no destroy races
                 // GPU work still referencing these objects
